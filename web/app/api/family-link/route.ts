@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { openFamilySession, privateJson } from "@/lib/family-session";
+import { openFamilySession, privateJson, sameSite } from "@/lib/family-session";
 
 export async function POST(req: Request) {
   const url = new URL(req.url);
-  if (req.headers.get("origin") !== url.origin) return privateJson({error: "Origin mismatch."}, 403);
+  if (!req.headers.has("origin") || !sameSite(req)) return privateJson({error: "Origin mismatch."}, 403);
   const body = await req.json().catch(() => null);
   const response = NextResponse.json({opened: true});
   try {

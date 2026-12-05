@@ -43,5 +43,10 @@ export function privateJson(value:unknown,status=200){
 }
 export function sameSite(req:Request){
   const origin=req.headers.get("origin");
-  return !origin || origin===new URL(req.url).origin;
+  if (!origin) return true;
+  const url = new URL(req.url);
+  // A custom Next server can use an internal request URL. Host still identifies
+  // the browser-facing authority and cannot be overridden by a cross-origin form.
+  const host = req.headers.get("host");
+  return origin === url.origin || (!!host && origin === url.protocol + "//" + host);
 }

@@ -132,7 +132,7 @@ export default function FamilyPage({demo=false,initialView="home"}: {demo?:boole
       {view==="home" && <div className="garden-columns">
         <div className="garden-primary">
           <section className="garden-hero"><GardenScene dry={dry} cold={cold} eventId={events[0]?.id ?? 0}/>
-            <div className="hero-copy"><span className="speech-label"><span/> {plant} says</span><h2>Say hi to {name}!</h2><p>I can read your note aloud the next time we chat.</p>
+            <div className="hero-copy"><span className="speech-label"><span/> {plant} says</span><h2>Say hi to {name}!</h2><p>Leave a little hello in our family postbox.</p>
               <a className="garden-btn hero-action" href={postboxHref}><GardenIcon name="mail" size={18}/>Open postbox</a></div>
           </section>
           <section className="garden-modes"><div className="section-head"><div><h2>GoGo mood</h2><p>Pick a little ritual to do with {plant}.</p></div><span className="routine-progress" aria-label={`${completed.length} of 3 routines completed here today`}><span aria-hidden="true">{activities.map(a=><i className={completed.includes(a.name)?"done":""} key={a.name}/>)}</span>{completed.length}/3 today</span></div>
