@@ -63,4 +63,5 @@ constexpr uint32_t VOICE_CONNECT_TIMEOUT_MS = 15 * 1000;
 
 // Telemetry to Supabase
 constexpr uint32_t READING_INTERVAL_MS = 5 * 1000;   // one row in `readings` every 5 s
+constexpr uint32_t THERMAL_FEED_MS = 1000;           // live heat-map frame to the server for the app (0 = off)
 constexpr uint32_t LIVE_FRAME_MS = 1000;             // sensor frame to the voice server during a chat

@@ -21,7 +21,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from google import genai
 from google.genai import types
 
-from . import db
+from . import db, thermal
 from .audio import OpusPacketizer, boost
 from .sprout import END_SESSION_TOOL, MOVE_TOOL, TOOLS, Sprout, first_message, system_prompt
 
@@ -190,6 +190,8 @@ class Chat:
                 with suppress(json.JSONDecodeError):
                     m = json.loads(msg["text"])
                     if m.get("type") == "sensor":
+                        if "grid" in m:  # the heat-map keeps flowing during a chat
+                            thermal.put(self.device["id"], m["grid"])
                         await self.sprout.on_sensor(m)
                     elif m.get("type") == "event":
                         await self.sprout.on_event(m)

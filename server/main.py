@@ -14,9 +14,9 @@ from dotenv import load_dotenv
 
 load_dotenv()  # before the app modules read their env
 
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, HTTPException, Request, WebSocket
 
-from app import db
+from app import db, thermal
 from app.chat import MODEL, Chat
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -59,6 +59,36 @@ async def device_socket(ws: WebSocket) -> None:
 async def _log_chat(device_id: str) -> None:
     with suppress(Exception):
         await db.log_event(device_id, "chat")
+
+
+# ---- live heat-map (app/thermal.py) --------------------------------------------------------
+_key_to_device: dict[str, str] = {}  # device keys we have already looked up
+
+
+async def _device_id(request: Request) -> str:
+    auth = request.headers.get("authorization", "")
+    key = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if key and key not in _key_to_device:
+        device = await db.get_device(key)
+        if device:
+            _key_to_device[key] = device["id"]
+    if key not in _key_to_device:
+        raise HTTPException(401, "unknown device key")
+    return _key_to_device[key]
+
+
+@app.post("/thermal")
+async def thermal_in(request: Request):
+    device_id = await _device_id(request)
+    body = await request.json()
+    if not thermal.put(device_id, body.get("grid")):
+        raise HTTPException(400, "grid must be 64 numbers")
+    return {"ok": True}
+
+
+@app.get("/thermal/latest")
+async def thermal_latest(request: Request):
+    return thermal.latest(await _device_id(request))
 
 
 app.add_api_websocket_route("/", device_socket)

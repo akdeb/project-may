@@ -2,6 +2,8 @@
 #include "SproutTelemetry.h"
 #include "SproutConfig.h"
 #include "secrets.h"
+#include "Sprout.h"
+#include "SproutThermal.h"
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -92,6 +94,39 @@ void uploadTask(void *) {
     }
   }
 }
+// Live heat-map for the app: while no chat is open, post the 8x8 grid to the server about once a second
+// on one kept-alive connection. (During a chat the grid rides in the voice socket's sensor frames instead.)
+void thermalTask(void *) {
+  const String url = String(VOICE_TLS ? "https://" : "http://") + VOICE_HOST + ":" + String(VOICE_PORT) + "/thermal";
+  WiFiClientSecure tls;
+  WiFiClient plain;
+  tls.setInsecure(); // hackathon: no CA pinning
+  HTTPClient http;
+  http.setReuse(true);
+  int16_t g[64];
+  uint32_t fails = 0;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(THERMAL_FEED_MS));
+    if (WiFi.status() != WL_CONNECTED || sproutVoiceActive() || !thermal::latestGrid(g)) continue;
+    String body = "{\"grid\":[";
+    for (int i = 0; i < 64; i++) { if (i) body += ','; body += g[i]; }
+    body += "]}";
+    if (VOICE_TLS) http.begin(tls, url); else http.begin(plain, url);
+    http.setTimeout(4000);
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("Authorization", "Bearer " SPROUT_DEVICE_KEY);
+    int code = http.POST(body);
+    if (code != 200) {
+      if (fails++ % 20 == 0) Serial.printf("[Sprout] thermal feed HTTP %d\n", code);
+      http.end();
+      vTaskDelay(pdMS_TO_TICKS(3000));
+    } else {
+      if (fails) Serial.println("[Sprout] thermal feed back");
+      fails = 0;
+      http.getString(); // drain so the connection can be reused
+    }
+  }
+}
 } // namespace
 
 namespace telemetry {
@@ -101,6 +136,7 @@ void begin() {
   latestMutex = xSemaphoreCreateMutex();
   // Core 0 with the network stack, low priority: uploads can wait, audio can't.
   xTaskCreatePinnedToCore(uploadTask, "Sprout Upload", 8192, nullptr, 1, nullptr, 0);
+  if (THERMAL_FEED_MS > 0) xTaskCreatePinnedToCore(thermalTask, "Sprout Heat-map", 8192, nullptr, 1, nullptr, 0);
 }
 
 void queueEvent(const SproutEvent &e) { xQueueSend(eventQ, &e, 0); }

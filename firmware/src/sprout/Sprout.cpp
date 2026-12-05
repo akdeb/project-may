@@ -6,6 +6,7 @@
 #include "SproutSensors.h"
 #include "SproutServo.h"
 #include "SproutTelemetry.h"
+#include "SproutThermal.h"
 #include "secrets.h"
 #include "Audio.h"
 #include "Config.h"
@@ -164,6 +165,11 @@ void sproutNetworkTick() {
     d["presence"] = r.presence;
     d["warm_body"] = r.warm_body;
     if (PIN_SOIL_D0 >= 0) d["wet"] = r.soil_wet;
+    int16_t g[64];
+    if (thermal::latestGrid(g)) { // the app's live heat-map keeps flowing during a chat
+      JsonArray arr = d["grid"].to<JsonArray>();
+      for (int i = 0; i < 64; i++) arr.add(g[i]);
+    }
     String out;
     serializeJson(d, out);
     webSocket.sendTXT(out);

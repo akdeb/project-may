@@ -145,3 +145,9 @@
 .garden-observation p{font-size:13px;line-height:1.4;color:#4f634f}
 .garden-observation small{font-size:11px;font-weight:750;color:#64745e}
 .readings .sun{color:#956322;background:#faf0c9}
+
+/* Live heat view (ThermalView.tsx) */
+.thermal-view canvas { display:block; width:min(100%,260px); aspect-ratio:1; border-radius:18px; margin:10px 0; background:#182c42; }
+.thermal-live { font-size:.72rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:2px 8px; border-radius:99px; background:#e3e3dc; color:#5d6a60; vertical-align:middle; margin-left:6px; }
+.thermal-live.on { background:#fad9c7; color:#8a3d22; }
+.thermal-note { font-size:.82rem; opacity:.75; }

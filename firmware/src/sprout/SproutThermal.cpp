@@ -8,6 +8,8 @@
 namespace {
 Adafruit_AMG88xx amg;
 bool ok = false;
+int16_t grid[64];          // newest frame, tenths of a degree
+volatile bool haveGrid = false;
 } // namespace
 
 namespace thermal {
@@ -35,6 +37,8 @@ Frame read() {
   if (!ok) return f;
   float px[64], sorted[64];
   amg.readPixels(px);
+  for (int i = 0; i < 64; i++) grid[i] = int16_t(px[i] * 10.0f);
+  haveGrid = true;
   memcpy(sorted, px, sizeof sorted);
   std::sort(sorted, sorted + 64);
   float bg = sorted[16], w = 0, c = 0;
@@ -48,6 +52,12 @@ Frame read() {
   f.person = w > 2.0f;
   f.look = f.person ? constrain(THERMAL_LOOK_SIGN * c / w, -1.0f, 1.0f) : 0.0f;
   return f;
+}
+
+bool latestGrid(int16_t out[64]) {
+  if (!haveGrid) return false;
+  memcpy(out, grid, sizeof grid); // 16-bit values: a frame torn mid-copy is still fine for a heat-map
+  return true;
 }
 
 } // namespace thermal

@@ -87,6 +87,11 @@ with a soil probe). The server writes `chat` and `family_message` `{message}`. T
   - `SESSION.END`
 - Audio: 16 kHz PCM16 up, Opus 24 kHz down.
 
+**Live heat-map** (the app's "Warmth by the windowsill"): the board sends its 8x8 thermal grid (tenths of a °C) about once a
+second: `POST /thermal` on the server while idle, inside the voice socket's `sensor` frame (`grid`) during a chat. The server
+keeps only the latest frame in memory (`server/app/thermal.py`). The web reads it through its family-only route
+`web/app/api/thermal/route.ts` → `GET /thermal/latest` (both authorised with the device key) and `ThermalView.tsx` draws it.
+
 **Database:** `supabase/migrations/`. Add a new migration file. Never edit one that has been applied: the cloud project already has them.
 
 ## Deploying the server
