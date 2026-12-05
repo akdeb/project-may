@@ -96,7 +96,7 @@ export default function FamilyPage() {
   return (
     <main className="mx-auto w-full max-w-4xl px-5 pt-6 pb-16 text-[#263e35]">
       <header className="mb-5 flex items-center justify-between border-b border-[#d6d9c8] pb-4">
-        <span className="text-3xl font-black tracking-tighter">May<span className="text-[#c96c46]">.</span></span>
+        <span className="text-3xl font-black tracking-tighter">GoGo Granny<span className="text-[#c96c46]">.</span></span>
         <span className="text-sm font-semibold">{online ? "● Plant online" : device ? `Last seen: ${ago(device.last_seen_at, now)}` : "Family windowsill"}</span>
       </header>
       <section className="may-window">

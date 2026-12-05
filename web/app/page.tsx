@@ -1,5 +1,5 @@
-import FamilyPage from "@/components/FamilyPage";
+import GrannyDashboard from "@/components/GrannyDashboard";
 
 export default function Home() {
-  return <FamilyPage />;
+  return <GrannyDashboard />;
 }
