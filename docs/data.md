@@ -1,17 +1,17 @@
 # Data: what's in Supabase and how to read it
 
 For the family page (`web/`). The schema lives in `supabase/migrations/` (`20261205000000_sprout_schema.sql`,
-then `20261205150000_profiles_family_members.sql`); this file explains it. If the two disagree, the migration is right: tell the backend owner.
+then `20261205150000_profiles_family_members.sql`, then `20261205160000_notes.sql`); this file explains it. If the two disagree, the migration is right: tell the backend owner.
 
 - **Project:** Supabase cloud `plant-companion`, `https://ozljellkhsvtzgrhopyi.supabase.co` (eu-west-1)
 - **Seed device:** id `00000000-0000-0000-0000-000000000001`, device key **`dev-sprout-key`**, owner "Gran",
-  timezone `Europe/London`, profile name "Lydia", one family member (Mosa, grandson). The seed adds a few hours of history so the page has something to show.
+  timezone `Europe/London`, profile name "Lydia", one family member (Mosa, grandson) and one undelivered note from him. The seed adds a few hours of history so the page has something to show.
 
 ## Keys: who uses which
 
 | Key          | Where                                                             | Can do                                                                                |
 | ------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| anon         | the board (`firmware/src/sprout/secrets.h`)                       | Only call `rpc/sprout_ingest`. Reading a table returns `[]` (`profiles`, `family_members`: 401), writing one returns 401. |
+| anon         | the board (`firmware/src/sprout/secrets.h`)                       | Only call `rpc/sprout_ingest`. Reading a table returns `[]` (`profiles`, `family_members`, `notes`: 401), writing one returns 401. |
 | service role | `web` route handlers and `web/lib/` **only**, plus `server` | Everything. Bypasses RLS.                                                             |
 
 The service-role key must never reach the browser. Read it as `process.env.SUPABASE_SERVICE_ROLE_KEY` in server code
@@ -153,6 +153,23 @@ A device may have no profile yet (`maybeSingle()` returns `null`), so fall back 
 
 See [Family links](#family-links) below.
 
+### `notes`: family → Gran, read aloud by Sprout
+
+| Column             | Type              | Notes                                                                      |
+| ------------------ | ----------------- | -------------------------------------------------------------------------- |
+| `id`               | uuid              |                                                                            |
+| `device_id`        | uuid              | → `devices.id`: whose plant reads it                                       |
+| `family_member_id` | uuid, null        | → `family_members.id`, who sent it; `null` if unknown or since removed     |
+| `body`             | text              | 1–280 chars after trimming (blank or longer is rejected with a 400)       |
+| `created_at`       | timestamptz       |                                                                            |
+| `delivered_at`     | timestamptz, null | `null` until Sprout has read it aloud; the server sets it after reading    |
+
+```json
+{ "body": "Mosa says he loves you and he'll call on Sunday.", "family_members": { "name": "Mosa", "relationship": "grandson" }, "delivered_at": null }
+```
+
+This is the **family → Gran** direction. **Gran → family** is the `family_message` event (below). See [Notes](#notes-family--gran) for both flows.
+
 ## Event kinds
 
 | `kind`           | `detail`                                                              | Written by   | When                                                           |
@@ -262,6 +279,90 @@ Each family member gets a private link: **`/f/<access_token>`** opens that famil
   and in the cloud. **This repo is public, so that token isn't secret.** Delete it or rotate it before a real family uses the page.
 - **New family member:** `insert into family_members (device_id, name, relationship) values ('<device id>', 'Akash', 'grandson') returning access_token;`
 - **Revoke a link:** delete the row, or `update family_members set access_token = encode(extensions.gen_random_bytes(16), 'hex') where id = '…';`
+
+## Notes: family → Gran
+
+A family member types a note on their page, and Sprout reads it to Gran at the start of her next chat. Both sides use the
+service-role key, server side only. The anon key gets `401` on `notes`.
+
+### 1. Web: "Send Gran a note" (route handler or server action)
+
+Resolve the sender from the token in the URL (see [Family links](#family-links)). Never take `device_id` or
+`family_member_id` from the request body.
+
+```ts
+import { notFound } from "next/navigation";
+import { db } from "@/lib/supabase";
+
+const { data: member } = await db()
+    .from("family_members")
+    .select("id, device_id")
+    .eq("access_token", token)
+    .maybeSingle();
+if (!member) notFound();
+
+const body = String(formData.get("body") ?? "").trim();
+if (body.length < 1 || body.length > 280) return { error: "Notes are 1–280 characters." }; // the database enforces this too
+
+const { data: note, error } = await db()
+    .from("notes")
+    .insert({ device_id: member.device_id, family_member_id: member.id, body })
+    .select("id, created_at")
+    .single();
+```
+
+To show "waiting for Gran" vs "Sprout read it to her", list this family member's own notes:
+
+```ts
+const { data: sent } = await db()
+    .from("notes")
+    .select("id, body, created_at, delivered_at")
+    .eq("family_member_id", member.id)
+    .order("created_at", { ascending: false })
+    .limit(10);
+```
+
+### 2. Server: read notes at the start of a chat (`server/app/db.py`, httpx like the rest)
+
+```python
+async def undelivered_notes(device_id: str) -> list[dict]:
+    """Notes Sprout hasn't read yet, oldest first, with the sender's name."""
+    r = await client().get("/notes", params={
+        "select": "id,body,created_at,family_members(name,relationship)",
+        "device_id": f"eq.{device_id}", "delivered_at": "is.null", "order": "created_at"})
+    return r.json() if r.is_success else []
+
+
+async def mark_notes_delivered(note_ids: list[str]) -> None:
+    """Call after Sprout has read them aloud. `delivered_at=is.null` keeps the first delivery time."""
+    if not note_ids:
+        return
+    r = await client().patch("/notes",
+        params={"id": f"in.({','.join(note_ids)})", "delivered_at": "is.null"},
+        json={"delivered_at": datetime.now(ZoneInfo("UTC")).isoformat()})
+    r.raise_for_status()
+```
+
+The order:
+
+1. On connect, after `get_device()`: `notes = await undelivered_notes(device["id"])`.
+2. If there are any, tell Gemini in the session instructions to pass them on first, in Sprout's voice, e.g.
+   `Before anything else, pass on these notes from her family: Mosa (grandson): "Mosa says he loves you and he'll call on Sunday."`
+   If `family_members` is `null`, say "your family".
+3. **Mark them delivered only once Sprout has actually said them:** after the first `RESPONSE.COMPLETE` of that session.
+   If the chat drops before then, they stay undelivered and come up at the next chat.
+
+The same in SQL:
+
+```sql
+select n.id, n.body, f.name from notes n left join family_members f on f.id = n.family_member_id
+where n.device_id = '00000000-0000-0000-0000-000000000001' and n.delivered_at is null
+order by n.created_at;
+
+update notes set delivered_at = now() where id in ('…') and delivered_at is null;
+```
+
+Reset the demo note so Sprout reads it again: `update notes set delivered_at = null where body like 'Mosa says%';`
 
 ## Faking the plant
 
