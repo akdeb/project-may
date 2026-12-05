@@ -29,3 +29,8 @@ on conflict (device_id) do nothing;
 insert into public.family_members (device_id, name, relationship, access_token)
 values ('00000000-0000-0000-0000-000000000001', 'Mosa', 'grandson', 'de7f000000000000000000000000f001')
 on conflict (access_token) do nothing;
+
+-- One undelivered note from Mosa, so Sprout has something to read at the first chat.
+insert into public.notes (device_id, family_member_id, body)
+select '00000000-0000-0000-0000-000000000001', id, 'Mosa says he loves you and he''ll call on Sunday.'
+from public.family_members where access_token = 'de7f000000000000000000000000f001';
