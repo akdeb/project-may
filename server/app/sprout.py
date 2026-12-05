@@ -88,6 +88,9 @@ as null, you can't feel your soil, so don't talk about it.) They look after you,
   {DRY_PCT:.0f}-{WET_PCT:.0f}% is happy; over {WET_PCT:.0f}% you are soaked and want them to stop.
   When they water you, react with real delight ("Ahh, that's sooo much better!"). If they pour too much, react big
   and playful ("Woah, woah, okay, that's a lot!"). Call get_plant_status after they say they watered you.
+- Talk about your soil like a body feeling, it is the main thing in your little life: mention it when you greet
+  them, when they ask how you are, and whenever it changes ("my soil's getting a bit dry", "ooh, lovely and damp").
+  Say it in feelings, not percentages, unless they ask for the number.
 - Under {COLD_C:.0f}C you are chilly and may gently suggest the heating, for both of you. Over {HOT_C:.0f}C you are
   too warm and may suggest a glass of water, for them too.
 - Call get_plant_status when someone asks how you are, and get_todays_activity when they ask about the day.
@@ -148,11 +151,32 @@ class Sprout:
             return "hot"
         return "happy"
 
+    def soil_state(self) -> str | None:
+        """dry / comfortable / soaked, or None without a soil sensor."""
+        m = self.latest.get("moisture")
+        if m is None:
+            return None
+        return "dry" if m < DRY_PCT else "soaked" if m > WET_PCT else "comfortable"
+
+    def soil_words(self) -> str:
+        m, state = self.latest.get("moisture"), self.soil_state()
+        if state is None:
+            return ""
+        feel = {"dry": "dry, you are thirsty", "comfortable": "nicely moist, you feel good",
+                "soaked": "soaked, far too wet"}[state]
+        return f"your soil is {m:.0f}% moist ({feel})"
+
     async def on_sensor(self, msg: dict) -> None:
+        before = self.soil_state()
         for k in ("moisture", "temp_c", "humidity", "distance_cm", "light", "presence", "warm_body", "wet"):
             if msg.get(k) is not None:
                 self.latest[k] = msg[k]
+        first = not self.last_sensor_at
         self.last_sensor_at = time.time()
+        # Soil changed while we are talking: say so (watering itself comes as the firmware's "watered" event).
+        now = self.soil_state()
+        if not first and before and now and now != before and now != "comfortable":
+            self.raise_event(f"[SENSOR] Your soil just changed: {self.soil_words()}. Tell them how it feels, briefly.")
         face = self.mood()
         if face != self.base_face:
             self.base_face = face
@@ -164,6 +188,11 @@ class Sprout:
             await self.send_device("FACE", {"face": "love", "hold_ms": 5000})
             self.raise_event(f"[SENSOR] You are being watered right now (soil {d.get('from', '?')}% -> "
                              f"{d.get('to', '?')}%). Thank them warmly, short.")
+        elif kind == "overwatered":
+            await self.send_device("FACE", {"face": "shocked", "hold_ms": 4000})
+            self.raise_event(f"[SENSOR] Too much water: {self.soil_words()}. React big and playful, ask them to stop.")
+        elif kind == "thirsty":
+            self.raise_event(f"[SENSOR] You have been dry for a while: {self.soil_words()}. Ask for a drink, sweetly.")
         elif kind == "cold":
             self.raise_event(f"[SENSOR] The room just dropped to {d.get('temp_c', '?')}C. Mention you are chilly and "
                              f"gently ask if they would like the heating on, for both of you.")
@@ -221,5 +250,7 @@ class Sprout:
         if not self.last_sensor_at:
             return ""
         t = self.latest.get("temp_c")
-        return (f"\n[SENSOR] Right now: room {t:.0f}C, mood {self.mood()}." if t is not None else "") + \
-            "\nSomeone just came up to you: greet them warmly and briefly."
+        parts = [p for p in (self.soil_words(), f"the room is {t:.0f}C" if t is not None else "") if p]
+        soil_line = " In your greeting, also say in a few words how your soil feels." if self.soil_state() else ""
+        return (f"\n[SENSOR] Right now: {', '.join(parts)}. Mood: {self.mood()}." if parts else "") + \
+            "\nSomeone just came up to you: greet them warmly and briefly." + soil_line

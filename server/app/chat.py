@@ -215,7 +215,10 @@ class Chat:
             log.info("Gemini %s connected", MODEL)
             tasks = [asyncio.create_task(t) for t in (self.board_loop(), self.receive_loop(), self.ticker())]
             # Sprout speaks first, already knowing how the room is (the board sends a sensor frame at once).
-            await asyncio.sleep(0.8)
+            for _ in range(25):  # up to 2.5 s for the board's first sensor frame, so the greeting knows the soil
+                if self.sprout.last_sensor_at:
+                    break
+                await asyncio.sleep(0.1)
             await self.send_text("Begin this call now, in character. Follow these first-message instructions; do "
                                  "not read them aloud:\n" + first_message(self.device) + self.sprout.greeting_note())
             try:
