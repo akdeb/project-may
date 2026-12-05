@@ -1,6 +1,7 @@
 #ifdef SPROUT
 // Sprout's face on the 128x64 OLED. Adapted from ElatoAI's PlantDemo (same board, same I2C bus).
-// Left: the plant and its face. Right: live captions during a chat, or the day's stats when idle.
+// Always two expressive eyes, full screen, like the robot: they blink, follow the person (thermal camera),
+// open wider while listening, bob while talking, and change with Sprout's mood or the voice's set_face.
 #include "SproutFace.h"
 #include "Sprout.h"
 #include "Audio.h"
@@ -133,164 +134,68 @@ void faceVoiceEnded() {
   xSemaphoreGive(stateMutex);
 }
 
-// ---------------- drawing ----------------
-// Face area: x 0..49. Caption area: x 52..127.
-static constexpr int CX = 24;
+// ---------------- drawing: two expressive eyes, full screen (as on the robot) ----------------
+static constexpr int EYE_W = 34, EYE_H = 38, EYE_GAP = 52; // centre to centre
+static uint32_t nextBlink = 3000;
 
-static void drawLeaves(Face f, float t) {
-  int sway = int(sinf(t * 2.2f) * 1.5f);
-  if (f == FACE_THIRSTY || f == FACE_SLEEPY || f == FACE_LONELY || f == FACE_HOT) {
-    // Wilted: stem bends over, leaves hang down.
-    oled.drawLine(CX, 35, CX + 1, 24);
-    oled.drawLine(CX + 1, 24, CX + 7, 18);
-    oled.drawFilledEllipse(CX - 6 + sway, 28, 3, 7);
-    oled.drawFilledEllipse(CX + 10, 25 + sway, 3, 7);
-    return;
-  }
-  if (f == FACE_SHOCKED) {
-    // Leaves straight up, plus flying water drops.
-    int jit = (int(t * 20) & 1) ? 1 : -1;
-    oled.drawLine(CX, 35, CX, 16);
-    oled.drawFilledEllipse(CX - 7 + jit, 14, 3, 9);
-    oled.drawFilledEllipse(CX + 7 - jit, 14, 3, 9);
-    int d = int(t * 30) % 12;
-    oled.drawDisc(4, 12 + d, 1);
-    oled.drawDisc(44, 22 + d / 2, 1);
-    oled.drawDisc(40, 4 + d, 1);
-    return;
-  }
-  if (f == FACE_COLD) sway = (int(t * 25) & 1) ? 1 : -1; // shivering
-  oled.drawLine(CX, 35, CX, 14);
-  oled.drawFilledEllipse(CX - 9, 18 + sway, 9, 4);
-  oled.drawFilledEllipse(CX + 9, 13 - sway, 9, 4);
-  oled.drawFilledEllipse(CX, 9, 3, 5);
+static void heart(int cx, int cy, int r) {
+  oled.drawDisc(cx - r / 2, cy - r / 4, r / 2 + 1);
+  oled.drawDisc(cx + r / 2, cy - r / 4, r / 2 + 1);
+  oled.drawTriangle(cx - r - 1, cy, cx + r + 1, cy, cx, cy + r + 2);
 }
 
-static void drawHeart(int x, int y) {
-  oled.drawDisc(x - 2, y, 2);
-  oled.drawDisc(x + 2, y, 2);
-  oled.drawTriangle(x - 4, y + 1, x + 4, y + 1, x, y + 5);
-}
-
-static void drawPotFace(Face f, float t, bool talking, bool listening, unsigned long now) {
-  // Pot (white), face drawn in black on it.
-  oled.drawBox(3, 36, 43, 6);
-  oled.drawTriangle(6, 42, 42, 42, 11, 63);
-  oled.drawTriangle(42, 42, 11, 63, 37, 63);
-  oled.drawBox(11, 42, 27, 22);
-  oled.setDrawColor(0);
-
-  int look = int(faceLook * 3) + (listening ? 1 : 0); // eyes follow the warm body (thermal)
-  int ex1 = CX - 7 + look, ex2 = CX + 7 + look, ey = 48;
-  bool blink = (now % 3800) < 140;
-
-  switch (f) {
+// One eye. `outer` is the x of the edge away from the nose, `inner` the edge next to it.
+static void eye(int cx, int cy, int w, int h, Face e, bool archHappy, bool left, float t) {
+  int x = cx - w / 2, y = cy - h / 2;
+  int outer = left ? x - 1 : x + w, inner = left ? x + w : x - 1;
+  switch (e) {
   case FACE_SHOCKED:
-    oled.drawDisc(ex1, ey, 3); oled.drawDisc(ex2, ey, 3);
-    oled.setDrawColor(1); oled.drawPixel(ex1, ey); oled.drawPixel(ex2, ey); oled.setDrawColor(0);
-    break;
+    oled.drawDisc(cx, cy, max(3, min(w, h) / 2 + 3));
+    oled.setDrawColor(0); oled.drawDisc(cx, cy, max(1, min(w, h) / 6)); oled.setDrawColor(1); // tiny pupil
+    return;
   case FACE_LOVE:
-    drawHeart(ex1, ey - 2); drawHeart(ex2, ey - 2);
-    break;
-  case FACE_COLD: // squeezed shut: > <
-    oled.drawLine(ex1 - 2, ey - 2, ex1 + 2, ey); oled.drawLine(ex1 + 2, ey, ex1 - 2, ey + 2);
-    oled.drawLine(ex2 + 2, ey - 2, ex2 - 2, ey); oled.drawLine(ex2 - 2, ey, ex2 + 2, ey + 2);
-    break;
-  case FACE_LONELY: // looking away, to the window
-    oled.drawDisc(ex1 - 2, ey + 1, 2); oled.drawDisc(ex2 - 2, ey + 1, 2);
-    break;
-  case FACE_HOT:
-  case FACE_SLEEPY:
-  case FACE_THIRSTY:
-    oled.drawHLine(ex1 - 2, ey + 1, 5); oled.drawHLine(ex2 - 2, ey + 1, 5);
-    oled.drawPixel(ex1, ey + 2); oled.drawPixel(ex2, ey + 2);
-    break;
-  case FACE_ANNOYED:
-    oled.drawLine(ex1 - 3, ey - 3, ex1 + 2, ey - 1); oled.drawLine(ex2 + 3, ey - 3, ex2 - 2, ey - 1);
-    oled.drawBox(ex1 - 1, ey, 3, 2); oled.drawBox(ex2 - 1, ey, 3, 2);
-    break;
-  default:
-    if (blink) { oled.drawHLine(ex1 - 2, ey, 5); oled.drawHLine(ex2 - 2, ey, 5); }
-    else { oled.drawDisc(ex1, ey, 2); oled.drawDisc(ex2, ey, 2); }
-  }
-
-  int mx = CX + look, my = 57;
-  if (talking) {
-    // Mouth flaps at a speech-ish rate.
-    static const uint8_t open[] = {1, 3, 2, 4, 1, 3, 4, 2};
-    int h = open[(now / 90) % 8];
-    if (f == FACE_SHOCKED) h += 1;
-    oled.drawFilledEllipse(mx, my, 4, h);
-  } else if (f == FACE_SHOCKED) {
-    oled.drawEllipse(mx, my, 3, 4);
-  } else if (f == FACE_COLD) {
-    oled.drawHLine(mx - 3, my, 2); oled.drawHLine(mx - 1, my + 1, 2); oled.drawHLine(mx + 1, my, 2); // wobbly
-  } else if (f == FACE_THIRSTY || f == FACE_ANNOYED || f == FACE_LONELY) {
-    oled.drawCircle(mx, my + 4, 4, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
-  } else if (f == FACE_SLEEPY) {
-    oled.drawHLine(mx - 2, my, 5);
-  } else {
-    oled.drawCircle(mx, my - 2, 5, U8G2_DRAW_LOWER_LEFT | U8G2_DRAW_LOWER_RIGHT);
-  }
-  oled.setDrawColor(1);
-
-  if (f == FACE_SLEEPY) {
-    oled.setFont(u8g2_font_5x8_tr);
-    int z = int(t * 2) % 3;
-    oled.drawStr(36 + z, 10 - z * 2, "z");
-  }
-  if (f == FACE_THIRSTY || f == FACE_HOT) {
-    // Sweat drop
-    int d = int(t * 8) % 6;
-    oled.drawDisc(41, 46 + d, 1);
-  }
-}
-
-// Word-wraps `text` into lines of at most `cols` chars; returns the line count.
-static int wrapText(const char *text, int cols, char lines[][17], int maxLines) {
-  int n = 0, len = 0;
-  char word[48];
-  const char *p = text;
-  char cur[17] = "";
-  // Ring of the last maxLines lines, so long captions show their tail.
-  while (*p) {
-    while (*p == ' ') p++;
-    if (!*p) break;
-    int w = 0;
-    while (*p && *p != ' ' && w < (int)sizeof(word) - 1) word[w++] = *p++;
-    word[w] = 0;
-    // Words longer than a line get hard-split.
-    int off = 0;
-    while (off < w) {
-      int chunk = min(w - off, cols);
-      int extra = len ? 1 : 0;
-      if (len + extra + chunk > cols) {
-        strcpy(lines[n % maxLines], cur); n++;
-        cur[0] = 0; len = 0; extra = 0;
-      }
-      if (extra) { cur[len++] = ' '; cur[len] = 0; }
-      memcpy(cur + len, word + off, chunk); len += chunk; cur[len] = 0;
-      off += chunk;
+    heart(cx, cy - 2, w / 2);
+    return;
+  case FACE_COLD: { // squeezed shut: > <, shivering
+    int j = (int(t * 25) & 1) ? 1 : -1, d = left ? 1 : -1;
+    for (int k = -2; k <= 2; k++) {
+      oled.drawLine(cx - d * 12 + j, cy - 10 + k, cx + d * 10 + j, cy + k);
+      oled.drawLine(cx + d * 10 + j, cy + k, cx - d * 12 + j, cy + 10 + k);
     }
+    return;
   }
-  if (len) { strcpy(lines[n % maxLines], cur); n++; }
-  return n;
+  default: break;
+  }
+  oled.drawRBox(x, y, w, max(2, h), min(8, max(1, h / 2 - 1)));
+  oled.setDrawColor(0);
+  if (archHappy) oled.drawDisc(cx, y + h + h / 4, w * 3 / 4);                       // ^ ^
+  if (e == FACE_THIRSTY || e == FACE_HOT || e == FACE_LONELY)                        // sad brows
+    oled.drawTriangle(outer, y - 1, outer, y + h / 2, inner, y - 1);
+  if (e == FACE_ANNOYED) oled.drawTriangle(inner, y - 1, inner, y + h / 2, outer, y - 1); // angry
+  oled.setDrawColor(1);
 }
 
-static void drawCaption(const char *text, const char *who) {
-  constexpr int X = 52, COLS = 15, ROWS = 6, LH = 9;
-  oled.setFont(u8g2_font_5x8_tr);
-  // Header: who is talking.
-  oled.drawBox(X, 0, 76, 9);
-  oled.setDrawColor(0);
-  oled.drawStr(X + 2, 7, who);
-  oled.setDrawColor(1);
-
-  static char lines[ROWS][17];
-  int n = wrapText(text, COLS, lines, ROWS);
-  int first = n > ROWS ? n - ROWS : 0;
-  for (int i = first, row = 0; i < n; i++, row++) {
-    oled.drawStr(X, 9 + LH * (row + 1) - 1, lines[i % ROWS]);
+static void drawEyes(Face f, bool held, bool talking, bool listening, uint32_t now) {
+  float t = now / 1000.0f;
+  // blink every 2.5 to 6 s, 160 ms long
+  float open = 1.0f;
+  if (now >= nextBlink) {
+    uint32_t b = now - nextBlink;
+    if (b < 160) open = 1.0f - sinf(PI * b / 160.0f);
+    else nextBlink = now + random(2500, 6000);
+  }
+  int cy = 32 + (talking ? int(roundf(2.0f * sinf(t * 11.0f))) : 0); // bob while speaking
+  int dx = int(constrain(faceLook, -1.0f, 1.0f) * 16);             // look at the warm body
+  bool arch = f == FACE_HAPPY && held;                              // a "happy" from the voice: ^ ^
+  for (int side = 0; side < 2; side++) {
+    bool left = side == 0;
+    int cx = 64 + dx + (left ? -EYE_GAP / 2 : EYE_GAP / 2);
+    int h = EYE_H + (listening ? 4 : 0);
+    if (f == FACE_SLEEPY) h = 6;
+    if (f == FACE_LONELY) h = EYE_H - 8;
+    h = max(2, int(h * open));
+    Face e = (open < 0.5f && f != FACE_SLEEPY) ? FACE_HAPPY : f; // mid-blink everything is a lid
+    eye(cx, cy, EYE_W, h, e, arch && open >= 0.5f, left, t);
   }
 }
 
@@ -362,21 +267,15 @@ void faceDisplayTask(void *parameter) {
   Serial.printf("[Sprout] OLED %s\n", panelOk ? "ready" : "not found");
   oled.setFontMode(1);
 
-  static char text[CAPTION_MAX + 1];
   while (1) {
     if (shutdownInProgress) {
       vTaskDelete(NULL);  // enterSleep blanks the screen via faceDisplayOff()
       return;
     }
     unsigned long now = millis();
-    float t = now / 1000.0f;
-
     xSemaphoreTake(stateMutex, portMAX_DELAY);
-    memcpy(text, caption, sizeof(text));
-    bool isUser = captionIsUser;
     bool voice = sproutVoiceActive();
     Face f = now < holdUntil ? holdFace : (voice && serverBase ? baseFace : moodFace);
-    SproutReading r = reading;
     xSemaphoreGive(stateMutex);
 
     DeviceState st = deviceState;
@@ -384,23 +283,7 @@ void faceDisplayTask(void *parameter) {
     if (!online) f = FACE_SLEEPY;
 
     oled.clearBuffer();
-    drawLeaves(f, t);
-    drawPotFace(f, t, st == SPEAKING, st == LISTENING && isUser, now);
-    if (!online) {
-      drawCaption(st == SOFT_AP ? "Join the SPROUT wifi to set me up" : "zzz... looking for wifi", "SPROUT");
-    } else if (voice) {
-      if (text[0]) drawCaption(text, isUser ? "YOU" : "SPROUT");
-      else drawCaption(webSocket.isConnected() ? (st == LISTENING ? "listening..." : "...") : "waking up...", "SPROUT");
-    } else {
-      // Idle: the day at a glance.
-      char idle[120];
-      int n = 0;
-      if (!isnan(r.moisture)) n += snprintf(idle + n, sizeof idle - n, "soil %d%% ", int(r.moisture));
-      if (!isnan(r.temp_c)) n += snprintf(idle + n, sizeof idle - n, "room %.0fC ", r.temp_c);
-      if (!isnan(r.humidity)) n += snprintf(idle + n, sizeof idle - n, "humid %d%% ", int(r.humidity));
-      if (r.presence) snprintf(idle + n, sizeof idle - n, "hello! tap my button to chat");
-      drawCaption(idle, "SPROUT");
-    }
+    drawEyes(f, now < holdUntil, st == SPEAKING, st == LISTENING && voice, now);
     unsigned long t0 = millis();
     pushChanges();
     unsigned long took = millis() - t0;
@@ -420,7 +303,7 @@ void faceDisplayTask(void *parameter) {
       busUnlock();
     }
 
-    vTaskDelay(pdMS_TO_TICKS(80));
+    vTaskDelay(pdMS_TO_TICKS(40)); // ~15 fps: the I2C push itself takes ~25 ms
   }
 }
 #endif

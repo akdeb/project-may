@@ -66,7 +66,10 @@ The board has 8 MB OPI PSRAM, and it's enabled in the `sprout` env. It's needed 
 **Leaf moves:** `wave dance perk droop nod shiver rest`. Defined in `firmware/src/sprout/SproutServo.cpp` (`ANIMS`) and
 `server/app/sprout.py` (`ACTIONS`, which also lists the transcript words NeuDecide's pick must match).
 
-**Face names:** `happy thirsty shocked love sleepy annoyed cold hot lonely`. Defined in `SproutFace.cpp` (`parseFace`),
+**The OLED is always two expressive eyes** (like the robot; `SproutFace.cpp`), with no captions or text. They blink, follow the
+person (thermal), open wider while listening and bob while talking.
+
+**Face names** `happy thirsty shocked love sleepy annoyed cold hot lonely`. Defined in `SproutFace.cpp` (`parseFace`),
 `SproutMood.cpp` (`moodName`) and `server/app/sprout.py` (`FACES`).
 
 **Event kinds** (`events.kind`). The firmware emits: `visit`, `cold`, `hot`, `quiet`, `boot` (and `watered`, `overwatered`, `thirsty`
