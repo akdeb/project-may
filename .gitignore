@@ -2,3 +2,6 @@
 .env
 .env.local
 node_modules/
+
+# local handover notes with keys: never commit
+handover.txt
