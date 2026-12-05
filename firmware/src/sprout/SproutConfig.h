@@ -46,7 +46,8 @@ constexpr float THERMAL_LOOK_SIGN = 1; // eyes look away from people instead of 
 constexpr bool THERMAL_LOOK_ROWS = true; // eyes follow up/down instead of left/right? set false
 
 // Leaf servo (degrees the servo sees). REST is where the leaves sit normally.
-constexpr float SERVO_REST_DEG = 90, SERVO_MIN_DEG = 20, SERVO_MAX_DEG = 160;
+constexpr float SERVO_REST_DEG = 90, SERVO_MIN_DEG = 25, SERVO_MAX_DEG = 155;
+constexpr float SERVO_GAIN = 1.7; // scales every move: a +-35 deg wave becomes +-60, like the bench test
 constexpr uint32_t AWAY_BEFORE_VISIT_MS = 60 * 1000;      // absent this long, then present = a new visit
 constexpr uint32_t QUIET_AFTER_MS = 4ul * 60 * 60 * 1000; // no presence for 4 h (while light) = "quiet" event
 

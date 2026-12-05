@@ -243,7 +243,11 @@ void inputTask(void *parameter) {
     case InputGesture::Event::ShortPress:
       leaves::play("wave"); // the button always waves, right away
       if (sproutVoiceActive()) requestSpeechInterrupt();
-      else sproutStartVoice("button");
+      else {
+        // Let the wave run before WiFi/TLS/audio start: on the 3V3 header the servos lose the fight for current.
+        vTaskDelay(pdMS_TO_TICKS(1500));
+        sproutStartVoice("button");
+      }
       break;
     case InputGesture::Event::DoubleTap:
     case InputGesture::Event::LongPress:

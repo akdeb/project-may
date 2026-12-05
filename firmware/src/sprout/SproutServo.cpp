@@ -45,7 +45,8 @@ float offset = 0;          // current offset from rest, degrees
 void drive(float off) {
   for (int i = 0; i < N; i++) {
     if (PINS[i] < 0) continue;
-    float deg = constrain(SERVO_REST_DEG + DIRS[i] * off, SERVO_MIN_DEG, SERVO_MAX_DEG);
+    // SERVO_GAIN makes every move as big as the bench test that worked (30 <-> 150).
+    float deg = constrain(SERVO_REST_DEG + DIRS[i] * off * SERVO_GAIN, SERVO_MIN_DEG, SERVO_MAX_DEG);
     float us = US_MIN + (US_MAX - US_MIN) * deg / 180.0f;
     ledc_set_duty(LEDC_LOW_SPEED_MODE, ledc_channel_t(i), uint32_t(us * ((1 << BITS) - 1) / 20000.0f));
     ledc_update_duty(LEDC_LOW_SPEED_MODE, ledc_channel_t(i));

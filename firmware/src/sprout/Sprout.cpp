@@ -124,6 +124,12 @@ bool sproutHandleServerMessage(const String &msg, JsonDocument &doc) {
 }
 
 void sproutNetworkTick() {
+  static bool txSet = false;
+  if (!txSet && WiFi.status() == WL_CONNECTED) {
+    txSet = true;
+    WiFi.setTxPower(WIFI_POWER_11dBm); // smaller current spikes on the 3V3 rail the servos share
+    Serial.println("[Sprout] WiFi TX power 11 dBm");
+  }
   if (stopRequested) endNow();
   if (!voiceOn) return;
 
