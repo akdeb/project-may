@@ -3,3 +3,6 @@
 .env.local
 node_modules/
 .logs/
+
+# local handover notes with keys: never commit
+handover.txt

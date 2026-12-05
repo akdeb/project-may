@@ -18,3 +18,14 @@ insert into public.readings (device_id, created_at, moisture, temp_c, humidity, 
 select '00000000-0000-0000-0000-000000000001', now() - (m || ' minutes')::interval,
        case when m > 300 then 25 else 55 end, 19.5 + random(), 45 + random() * 5, 200, false, 60
 from generate_series(0, 360, 15) as m;
+
+-- Profile for the dev plant. Routine and conversation context only: no health or medical data.
+insert into public.profiles (device_id, preferred_name, checkin_cutoff, interests)
+values ('00000000-0000-0000-0000-000000000001', 'Lydia', '10:00', '{gardening,her grandchildren}')
+on conflict (device_id) do nothing;
+
+-- One family member with a FIXED dev token, so /f/<token> works in development.
+-- This repo is public: this token is not a secret. Real family members get the random default.
+insert into public.family_members (device_id, name, relationship, access_token)
+values ('00000000-0000-0000-0000-000000000001', 'Mosa', 'grandson', 'de7f000000000000000000000000f001')
+on conflict (access_token) do nothing;
