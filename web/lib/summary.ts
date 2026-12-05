@@ -1,25 +1,57 @@
+import { getVercelOidcToken } from "@vercel/oidc";
 import type { Today } from "./day";
 
-export async function writeSummary(day: Today) {
-  const fresh = day.readingFresh;
-  const r = day.latest;
-  const facts = {temperatureC:r?.temp_c ?? null, humidityPct:r?.humidity ?? null, soilMoisturePct:r?.moisture ?? null,
-    freshReading:!!fresh, measuredAt:r?.created_at ?? null, watered:day.counts.watered, chats:day.counts.chats};
-  const fallback=!fresh && r ? "Sprout says: My last room reading is a little old. A fresh reading would help me tell you how the windowsill feels now." : r?.temp_c!=null && r.temp_c<16 ? "Sprout says: It feels chilly by my pot. A spot away from a draught might be worth a look." :
-    r?.moisture!=null && r.moisture<30 ? "Sprout says: My soil reading looks low. A gentle touch of the soil could help you decide if I need a drink." :
-    day.counts.chats ? "Sprout says: We chatted today. A note from home would give us something lovely to share next time." :
-    "Sprout says: I’d love a little hello from home. I don’t have enough fresh clues to say how my plant is doing.";
-  const result={message:fallback,source:"Sprout’s template"};
-  if(!process.env.ANTHROPIC_API_KEY)return result;
+const guidance = "You are Sprout writing a postcard to family abroad. Start with Sprout says: and write two short, warm sentences. Relate fresh temperature, humidity and soil measurements to a tentative plant-care suggestion. A single reading cannot show a trend. Never diagnose a plant or person or make claims about human health or safety. Interpret old readings only in the past tense and ask for a fresh one. Missing values mean unknown. Never invent conversation content or plant species. If there are few clues, invite a hello.";
+
+async function callClaude(facts: string, key: string, gateway: boolean): Promise<string | undefined> {
+  const endpoint = gateway ? "https://ai-gateway.vercel.sh/v1/chat/completions" : "https://api.anthropic.com/v1/messages";
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (gateway) headers.Authorization = `Bearer ${key}`;
+  else {
+    headers["x-api-key"] = key;
+    headers["anthropic-version"] = "2023-06-01";
+  }
+  const user = {role: "user", content: facts};
+  const request = gateway
+    ? {model: "anthropic/claude-haiku-4.5", messages: [{role: "system", content: guidance}, user]}
+    : {model: process.env.ANTHROPIC_MODEL || "claude-haiku-4-5-20251001", system: guidance, messages: [user]};
   try {
-    const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",cache:"no-store",signal:AbortSignal.timeout(12000),
-      headers:{"content-type":"application/json","anthropic-version":"2023-06-01","x-api-key":process.env.ANTHROPIC_API_KEY},
-      body:JSON.stringify({model:process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",max_tokens:160,
-        system:"You are Sprout writing a tiny postcard to family abroad. Start with Sprout says: and write two short, warm sentences. Relate available fresh room or soil measurements to a tentative plant-care suggestion. No diagnosis of a plant or person, no claim about human health or safety. If a reading is old, you can interpret it only in the past tense and say a fresh reading would help. Missing values mean unknown. A chat count says only that a chat happened. Never invent conversation content or infer plant species. If there are few clues, invite a hello. No lists.",
-        messages:[{role:"user",content:JSON.stringify(facts)}]})});
-    if(!res.ok)return result;
-    const data=await res.json();
-    const text=data.content?.find((part:{type:string})=>part.type==="text")?.text?.trim();
-    return text?{message:text,source:"Claude"}:result;
-  }catch{return result;}
+    const response = await fetch(endpoint, {method:"POST", headers, cache:"no-store", signal:AbortSignal.timeout(14000),
+      body:JSON.stringify({...request, max_tokens:180})});
+    if (!response.ok) {
+      console.warn("Sprout postcard provider", gateway ? "gateway" : "direct", response.status);
+      return;
+    }
+    const data = await response.json();
+    const text = gateway ? data.choices?.[0]?.message?.content : data.content?.find((p:{type:string}) => p.type === "text")?.text;
+    return typeof text === "string" ? text.trim() : undefined;
+  } catch {
+    console.warn("Sprout postcard provider unavailable", gateway ? "gateway" : "direct");
+  }
+}
+
+export async function writeSummary(day: Today) {
+  const r = day.latest;
+  const facts = JSON.stringify({temperatureC:r?.temp_c ?? null, humidityPct:r?.humidity ?? null,
+    soilMoisturePct:r?.moisture ?? null, freshReading:!!day.readingFresh, measuredAt:r?.created_at ?? null,
+    watered:day.counts.watered, chats:day.counts.chats});
+  const direct = process.env.ANTHROPIC_API_KEY;
+  if (direct && !direct.startsWith("vck_")) {
+    const message = await callClaude(facts, direct, false);
+    if (message) return {message, source:"Claude"};
+  }
+  let gateway = process.env.AI_GATEWAY_API_KEY || (direct?.startsWith("vck_") ? direct : undefined);
+  if (!gateway && process.env.VERCEL) {
+    try { gateway = await getVercelOidcToken(); } catch { /* A deployment can have OIDC disabled. */ }
+  }
+  if (gateway) {
+    const message = await callClaude(facts, gateway, true);
+    if (message) return {message, source:"Claude"};
+  }
+  let message = "Sprout says: I’d love a little hello from home. I don’t have enough fresh clues to say how my plant is doing.";
+  if (r && !day.readingFresh) message = "Sprout says: My last room reading is a little old. A fresh reading would help me tell you how the windowsill feels now.";
+  else if (r?.temp_c != null && r.temp_c < 16) message = "Sprout says: It feels chilly by my pot. A spot away from a draught might be worth a look.";
+  else if (r?.moisture != null && r.moisture < 30) message = "Sprout says: My soil reading looks low. A gentle touch of the soil could help you decide if I need a drink.";
+  else if (day.counts.chats) message = "Sprout says: We chatted today. A note from home would give us something lovely to share next time.";
+  return {message, source:"Sprout’s template"};
 }
