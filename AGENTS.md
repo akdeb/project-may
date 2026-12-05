@@ -47,8 +47,8 @@ files only through small `#ifdef SPROUT` hooks (`main.cpp`, `Audio.cpp`, `Config
 
 | Part | Pin | Notes |
 |---|---|---|
-| Leaf servo | IO3 | 5 V from a separate supply, grounds joined. Raw LEDC (timer 0, channel 0), not an Arduino servo lib. The RGB LED's `analogWrite()` takes channels 7/6/5 (timers 3/2): don't use those |
-| DHT22 (temp + humidity) | IO4 | |
+| Leaf servos | IO3 + IO4 | Header 3V3, as on the robot. ESP-IDF LEDC driver (`driver/ledc.h`), exactly the bench test that moved them: timer 0, 50 Hz, 14-bit, channels 0/1, signal held on. The RGB LED's `analogWrite()` takes channels 7/6/5 (timers 3/2): don't use those |
+| DHT22 (temp + humidity) | off | IO4 went to the second servo (`PIN_DHT = -1`) |
 | HC-SR04 ultrasonic | TRIG IO5, ECHO IO7 | ECHO is 5 V: divider, or the HC-SR04P |
 | AMG8833 thermal camera | IO8 / IO9 (Wire1) | Same as the robot build. Gives presence and makes the eyes follow the person |
 | OLED SSD1306 | I2C SDA 11 / SCL 10 | Shared with the audio codecs |
