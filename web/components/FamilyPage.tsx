@@ -2,6 +2,7 @@
 // The family page: today's message from Sprout, a few glanceable tiles, and the day's timeline.
 // Polls /api/today every 10 s so the demo updates live when someone waters the plant.
 import { useCallback, useEffect, useRef, useState } from "react";
+import MoodActivity from "./MoodActivity";
 import type { Today } from "@/lib/day";
 
 const POLL_MS = 10_000;
@@ -99,21 +100,14 @@ export default function FamilyPage() {
         <span className="text-3xl font-black tracking-tighter">GoGo Granny<span className="text-[#c96c46]">.</span></span>
         <span className="text-sm font-semibold">{online ? "● Plant online" : device ? `Last seen: ${ago(device.last_seen_at, now)}` : "Family windowsill"}</span>
       </header>
-      <section className="may-window">
-        <div>
-          <p className="mb-2 text-sm font-semibold text-[#e4edce]">{device ? `${device.owner_name}’s windowsill` : "Family windowsill"}</p>
-          <h1 className="mb-4 text-5xl font-black tracking-tighter sm:text-7xl">{device?.plant_name ?? "Sprout"}</h1>
+      <div hidden={mode!=="Activity"}><MoodActivity dry={thirsty} cold={latest?.temp_c != null && latest.temp_c<16} eventId={bounce}>
           <p className="max-w-lg leading-relaxed">{summary?.message ?? (data ? "Ask Sprout how the day is going." : error ? "Waiting for the plant’s connection." : "Checking on Sprout…")}</p>
           {data && <button className="may-ask" onClick={askSprout} disabled={writing}>{writing ? "Asking…" : summary ? "Refresh update" : "Ask Sprout"}</button>}
           {summary && <small className="mt-2 block">Updated {ago(summary.created_at, now)}</small>}
-        </div>
-        <div className="may-scene" aria-hidden="true"><div key={bounce} className={bounce ? "may-plant perk" : "may-plant"}>
-          <div className={thirsty ? "may-stem droop" : "may-stem"}><i/><i/></div><div className="may-pot"><i/><i/></div>
-        </div></div>
-      </section>
+      </MoodActivity></div>
       {error && <div role="status" className="my-4 rounded-xl bg-[#ffe4d5] p-4">Couldn’t update Sprout. <button className="font-bold underline" onClick={load}>Try again</button></div>}
       <nav aria-label="Family dashboard modes" className="my-6 grid grid-cols-3 gap-2">
-        {(["Activity", "Messages", "Stats"] as const).map(name => <button key={name} aria-pressed={mode === name} onClick={() => setMode(name)} className="may-mode" data-mode={name}>{name}{name === "Messages" && messages.length > 0 ? ` (${messages.length})` : ""}</button>)}
+        {(["Activity", "Messages", "Stats"] as const).map(name => <button key={name} aria-pressed={mode === name} onClick={() => setMode(name)} className="may-mode" data-mode={name}>{name === "Activity" ? "GoGo mood" : name}{name === "Messages" && messages.length > 0 ? ` (${messages.length})` : ""}</button>)}
       </nav>
       <h2 className="mb-3 text-2xl font-bold tracking-tight">{mode === "Activity" ? "Today on the windowsill" : mode === "Messages" ? "Messages for the family" : "Today’s stats"}</h2>
       {!data ? <p>Readings and updates will appear when the plant connects.</p> : mode === "Stats" && counts ? (
