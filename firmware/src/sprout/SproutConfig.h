@@ -50,6 +50,10 @@ constexpr bool THERMAL_LOOK_ROWS = true; // eyes follow up/down instead of left/
 
 // Leaf servo (degrees the servo sees). REST is where the leaves sit normally.
 constexpr float SERVO_REST_DEG = 90, SERVO_MIN_DEG = 25, SERVO_MAX_DEG = 155;
+// Always moving: with nothing else to do, the servo swings SERVO_MIN <-> SERVO_MAX every SERVO_SWEEP_MS, forever
+// (exactly the bench test). No voice, button or network involved. false = only move on actions.
+constexpr bool SERVO_ALWAYS_SWEEP = true;
+constexpr uint32_t SERVO_SWEEP_MS = 1000;
 constexpr float SERVO_GAIN = 1.7; // scales every move: a +-35 deg wave becomes +-60, like the bench test
 constexpr uint32_t AWAY_BEFORE_VISIT_MS = 60 * 1000;      // absent this long, then present = a new visit
 constexpr uint32_t QUIET_AFTER_MS = 4ul * 60 * 60 * 1000; // no presence for 4 h (while light) = "quiet" event

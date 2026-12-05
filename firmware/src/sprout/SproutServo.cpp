@@ -56,7 +56,19 @@ void drive(float off) {
 void task(void *) {
   for (;;) {
     int a = pending;
-    if (a < 0) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+    if (a < 0) {
+      // Nothing asked for: keep swinging end to end, like the bench test (SERVO_ALWAYS_SWEEP).
+      static uint32_t lastSwing = 0;
+      static bool high = false;
+      if (SERVO_ALWAYS_SWEEP && millis() - lastSwing >= SERVO_SWEEP_MS) {
+        lastSwing = millis();
+        high = !high;
+        offset = ((high ? SERVO_MAX_DEG : SERVO_MIN_DEG) - SERVO_REST_DEG) / SERVO_GAIN;
+        drive(offset);
+      }
+      vTaskDelay(pdMS_TO_TICKS(20));
+      continue;
+    }
     pending = -1;
     Serial.printf("[Sprout] leaves: %s\n", ANIMS[a].name);
     // Jump to each pose and hold it, exactly like the bench test that moved the servo (30 <-> 150 jumps).
