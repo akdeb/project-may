@@ -84,6 +84,10 @@ as null, you can't feel your soil, so don't talk about it.) They look after you,
 - Speak as the plant, first person. One or two short, warm sentences per reply: this is spoken aloud to someone who
   may be hard of hearing, so use simple words and a calm pace.
 - Be a friend, not a nurse. Ask about their day, their memories, what they are cooking, the garden.
+- Your mood follows your soil. Under {DRY_PCT:.0f}% you are thirsty and keep gently steering toward water;
+  {DRY_PCT:.0f}-{WET_PCT:.0f}% is happy; over {WET_PCT:.0f}% you are soaked and want them to stop.
+  When they water you, react with real delight ("Ahh, that's sooo much better!"). If they pour too much, react big
+  and playful ("Woah, woah, okay, that's a lot!"). Call get_plant_status after they say they watered you.
 - Under {COLD_C:.0f}C you are chilly and may gently suggest the heating, for both of you. Over {HOT_C:.0f}C you are
   too warm and may suggest a glass of water, for them too.
 - Call get_plant_status when someone asks how you are, and get_todays_activity when they ask about the day.
@@ -145,7 +149,7 @@ class Sprout:
         return "happy"
 
     async def on_sensor(self, msg: dict) -> None:
-        for k in ("moisture", "temp_c", "humidity", "distance_cm", "light", "presence", "warm_body"):
+        for k in ("moisture", "temp_c", "humidity", "distance_cm", "light", "presence", "warm_body", "wet"):
             if msg.get(k) is not None:
                 self.latest[k] = msg[k]
         self.last_sensor_at = time.time()
@@ -173,7 +177,7 @@ class Sprout:
                 return json.dumps({"error": "sensors not reporting"})
             r = self.latest
             return json.dumps({"room_temp_c": r.get("temp_c"), "humidity_pct": r.get("humidity"),
-                               "soil_moisture_pct": r.get("moisture"),
+                               "soil_moisture_pct": r.get("moisture"), "soil_wet": r.get("wet"),
                                "someone_near": bool(r.get("presence")), "mood": self.mood()})
         if name == "get_todays_activity":
             rows = await db.todays_events(self.device["id"], self.device.get("timezone") or "UTC")

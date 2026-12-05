@@ -8,26 +8,28 @@
 // Headers: H1-H6 = GPIO3/4/5/7/8/9 (signal, 3V3, GND). H8 = GPIO40/41/42 + expander pins.
 // Set a pin to -1 to say "not fitted": that sensor is skipped and reads as missing.
 //
-// Current build:  servo IO3 | DHT22 IO4 | HC-SR04 trig IO5, echo IO7 | AMG8833 thermal IO8/IO9 | OLED on I2C
+// Current build:  servo IO3 | DHT22 IO4 | soil A0 IO5, D0 IO7 | AMG8833 thermal IO8/IO9 | OLED on I2C
 constexpr int PIN_SERVO   = 3;   // leaf servo 1 (header 3V3, as on the robot)
 constexpr int PIN_SERVO2  = -1;  // second servo: not fitted (one servo, on IO3)
 constexpr int SERVO2_DIR  = 1;   // -1 to mirror servo 2 (e.g. arms facing each other)
 constexpr int PIN_DHT     = 4;   // DHT22 data
-constexpr int PIN_US_TRIG = 5;   // HC-SR04 trigger
-constexpr int PIN_US_ECHO = 7;   // HC-SR04 echo: 5 V! divider (ECHO-1k-IO7-2k-GND) or the 3V3 HC-SR04P
+constexpr int PIN_US_TRIG = -1;  // HC-SR04: not fitted (IO5/IO7 went to the soil sensor)
+constexpr int PIN_US_ECHO = -1;
 constexpr int PIN_THERMAL_A = 8; // AMG8833 on its own I2C bus (Wire1), as in the robot build.
 constexpr int PIN_THERMAL_B = 9; //   SDA/SCL order doesn't matter: both are tried.
-constexpr int PIN_SOIL    = -1;  // soil probe (analog, ADC1 only): not fitted in this build
+constexpr int PIN_SOIL    = 5;   // soil module A0 (analog, ADC1): the moisture %
+constexpr int PIN_SOIL_D0 = 7;   // soil module D0: LOW = wet past the threshold set on its knob. -1 if not wired
 constexpr int PIN_PIR     = -1;  // PIR: not fitted (the thermal camera does presence)
 constexpr int PIN_LDR     = -1;  // light sensor: not fitted
 
 constexpr int DHT_MODEL = 22;   // 22 for DHT22/AM2302, 11 for DHT11
 
 // ---------------- calibration ----------------
-// Soil: raw 12-bit ADC at the two ends. Read them from the "[Sprout] soil raw=" log:
-// probe in air (dry), then in a cup of water (wet). Either direction works.
-constexpr int SOIL_DRY_RAW = 3000;
-constexpr int SOIL_WET_RAW = 1300;
+// Soil: raw 12-bit ADC at the two ends. Defaults from ElatoAI's AssemblyAI plant demo, same probe type:
+// it reads HIGHER when watered (~1000-1080 in dry soil, a pour pushes it to ~1430+). Either direction works.
+// Calibrate from the "[Sprout] ... soil raw=" log: probe in dry soil, then in a cup of water.
+constexpr int SOIL_DRY_RAW = 1000;
+constexpr int SOIL_WET_RAW = 1600;
 // Light: raw ADC in a dark room vs. under a lamp.
 constexpr int LDR_DARK_RAW = 200;
 constexpr int LDR_BRIGHT_RAW = 3500;

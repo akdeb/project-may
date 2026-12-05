@@ -95,6 +95,7 @@ void begin() {
   if (PIN_SOIL >= 0) analogSetPinAttenuation(PIN_SOIL, ADC_11db);
   if (PIN_LDR >= 0) analogSetPinAttenuation(PIN_LDR, ADC_11db);
   if (PIN_PIR >= 0) pinMode(PIN_PIR, INPUT);
+  if (PIN_SOIL_D0 >= 0) pinMode(PIN_SOIL_D0, INPUT);
   probeUltrasonic();
   if (PIN_DHT >= 0) pinMode(PIN_DHT, INPUT_PULLUP);
   thermalOk = thermal::begin();
@@ -113,6 +114,7 @@ SproutReading read() {
     r.soil_raw = int(soilEma);
     r.moisture = mapPct(soilEma, SOIL_DRY_RAW, SOIL_WET_RAW);
   }
+  r.soil_wet = PIN_SOIL_D0 >= 0 && digitalRead(PIN_SOIL_D0) == LOW; // module pulls D0 low when wet
 
   if (PIN_DHT >= 0 && now - lastDht >= 2000) { // DHT22 can't be read faster than every 2 s
     lastDht = now;
@@ -140,8 +142,8 @@ SproutReading read() {
 
   if (now - lastLog >= 3000) {
     lastLog = now;
-    Serial.printf("[Sprout] temp=%.1fC hum=%.0f%% dist=%.0fcm warm_body=%d (hottest %.1fC, look %+.1f) present=%d soil raw=%d\n",
-                  r.temp_c, r.humidity, r.distance_cm, r.warm_body, r.hottest_c, r.look, r.presence, r.soil_raw);
+    Serial.printf("[Sprout] soil raw=%d moisture=%.0f%% d0_wet=%d | temp=%.1fC hum=%.0f%% | warm_body=%d (hottest %.1fC, look %+.1f) present=%d\n",
+                  r.soil_raw, r.moisture, r.soil_wet, r.temp_c, r.humidity, r.warm_body, r.hottest_c, r.look, r.presence);
   }
   return r;
 }

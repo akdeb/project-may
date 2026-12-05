@@ -163,6 +163,7 @@ void sproutNetworkTick() {
     addNum(d, "light", r.light);
     d["presence"] = r.presence;
     d["warm_body"] = r.warm_body;
+    if (PIN_SOIL_D0 >= 0) d["wet"] = r.soil_wet;
     String out;
     serializeJson(d, out);
     webSocket.sendTXT(out);

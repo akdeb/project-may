@@ -7,6 +7,7 @@ struct SproutReading {
   uint32_t at_ms = 0;
   float moisture = NAN;     // 0 (dry) .. 100 (soaked)
   int soil_raw = -1;
+  bool soil_wet = false;    // soil module D0: past its threshold
   float temp_c = NAN;
   float humidity = NAN;
   float distance_cm = NAN;  // ultrasonic, nearest object
