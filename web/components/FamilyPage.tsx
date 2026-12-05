@@ -120,6 +120,8 @@ export default function FamilyPage() {
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Tile label="Watered" value={String(counts.watered)} hint="today" />
         <Tile label="Visits" value={String(counts.visits)} hint="today" />
+        <Tile label="Presence" value={latest?.presence == null ? "–" : latest.presence ? "Nearby" : "None recorded"} hint="At last reading · motion or proximity" />
+        <Tile label="Distance" value={latest?.distance_cm == null ? "–" : `${Math.round(latest.distance_cm)} cm`} hint="Ultrasonic reading" />
         <Tile label="Chats" value={String(counts.chats)} hint="today" />
         <Tile
           label="Room"

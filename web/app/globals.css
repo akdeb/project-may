@@ -99,3 +99,10 @@ body {
 .gg button:focus-visible,.gg summary:focus-visible,.gg-live button:focus-visible {outline:3px solid #ae5b30;outline-offset:3px;}
 .gg-live {padding:12px;text-align:center;}.gg-live button {text-decoration:underline;}
 @media(max-width:420px){.gg-window{margin:10px 10% 0 0}.gg-actions button{padding:6px 10px}.gg-metrics>div{padding:10px}}
+
+.gg .gg-voice { display:flex;align-items:center;gap:.55rem;font-size:.88rem;margin-top:12px; }
+.gg-family-update { padding:15px 18px;margin:0 0 12px;background:#eaf0da;border-radius:16px;line-height:1.55;overflow-wrap:anywhere; }
+.gg-check { padding:16px;border-radius:18px;background:#fbefda;margin-bottom:10px; }
+.gg-check h3 { margin-top:0; }.gg-check p { line-height:1.5; }
+.gg-check label { margin:12px 0;font-weight:650; }.gg-check select { padding:5px 8px;border:1px solid #b8ad93;border-radius:8px;background:#fffdf8; }
+.gg-chat-time {display:flex;justify-content:space-between;padding:12px 16px;margin-bottom:6px;border:1px solid #d5d9cb;border-radius:14px;background:#fffef8;}
