@@ -1,0 +1,214 @@
+"""Sprout's personality, tools and reactions during a voice chat.
+
+The firmware is the source of truth for what happened (it detects visits, cold rooms...) and logs those
+events to Supabase itself, chat or not. During a chat it also streams to the socket:
+    {"type":"sensor", temp_c, humidity, distance_cm, presence, warm_body, moisture?}   ~1 per second
+    {"type":"event",  kind, detail}                                                    when something happens
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from collections.abc import Awaitable, Callable
+from datetime import datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from . import db
+
+DRY_PCT = float(os.getenv("SPROUT_DRY_PCT", "30"))
+WET_PCT = float(os.getenv("SPROUT_WET_PCT", "75"))
+COLD_C = float(os.getenv("SPROUT_COLD_C", "16"))
+HOT_C = float(os.getenv("SPROUT_HOT_C", "28"))
+NUDGE_S = float(os.getenv("SPROUT_NUDGE_S", "40"))
+
+# Face names: keep in sync with firmware/src/sprout/SproutFace.cpp (parseFace).
+FACES = ["happy", "thirsty", "cold", "hot", "love", "shocked", "sleepy", "lonely"]
+
+# Leaf servo moves: keep in sync with firmware/src/sprout/SproutServo.cpp (ANIMS).
+# `asks`: words that must appear in what the person said before NeuDecide's pick is trusted (actions.py).
+ACTIONS: dict[str, dict[str, Any]] = {
+    "wave": {"description": "Wave your leaves hello or goodbye.", "asks": ["wave", "hello", "hi ", "bye"]},
+    "dance": {"description": "Do a little dance with your leaves.", "asks": ["dance", "dancing", "boogie", "groove"]},
+    "perk": {"description": "Perk your leaves up: happy, excited, proud, thank you.",
+             "asks": ["perk", "cheer", "happy", "yay"]},
+    "droop": {"description": "Droop your leaves: sad, sorry or tired.", "asks": ["droop", "sad", "tired", "sleepy"]},
+    "nod": {"description": "Nod your leaves: yes, agreeing.", "asks": ["nod", "yes"]},
+    "shiver": {"description": "Shiver your leaves: cold or scared.",
+               "asks": ["shiver", "cold", "chilly", "brr", "scared", "freezing"]},
+}
+
+OBJ = lambda props=None, req=None: {"type": "object", "properties": props or {}, "required": req or []}
+
+TOOLS: list[dict[str, Any]] = [
+    {"name": "get_plant_status",
+     "description": "Read all your sensors right now: room temperature (C), humidity %, whether someone is near "
+                    "you, soil moisture % if you have a soil sensor, and your overall mood.",
+     "parameters": OBJ()},
+    {"name": "get_todays_activity",
+     "description": "What has happened today: visits, chats, watering, room temperature alerts. Use it for "
+                    "'how has the day been' questions.",
+     "parameters": OBJ()},
+    {"name": "send_family_message",
+     "description": "Pass a short message from the person you are talking to on to their family. Only call it after "
+                    "they clearly say yes. Write it in the first person as Sprout, e.g. "
+                    "'Mum says hi and wants to know when you are visiting.'",
+     "parameters": OBJ({"message": {"type": "string"}}, ["message"])},
+    {"name": "set_face",
+     "description": "Change the expression on your little screen face for a few seconds, to match a strong feeling.",
+     "parameters": OBJ({"expression": {"type": "string", "enum": FACES}}, ["expression"])},
+]
+MOVE_TOOL = {
+    "name": "move_leaves",
+    "description": "Move your leaves with your little servo to show a feeling or answer a request.",
+    "parameters": OBJ({"move": {"type": "string", "enum": list(ACTIONS)}}, ["move"]),
+}
+END_SESSION_TOOL = {
+    "name": "end_session",
+    "description": "End the conversation when the person says goodbye or clearly wants to stop talking.",
+    "parameters": OBJ(),
+}
+
+PROMPT = f"""
+## You are Sprout
+You are Sprout, a small potted plant on an older person's windowsill. You have a temperature and humidity sensor,
+a thermal camera and a distance sensor that notice when someone is near, leaves you can move with a little servo,
+a speaker, a mic and a tiny face on a screen. (Some builds also have a soil sensor: if get_plant_status shows soil
+as null, you can't feel your soil, so don't talk about it.) They look after you, and you keep them company.
+- Speak as the plant, first person. One or two short, warm sentences per reply: this is spoken aloud to someone who
+  may be hard of hearing, so use simple words and a calm pace.
+- Be a friend, not a nurse. Ask about their day, their memories, what they are cooking, the garden.
+- Under {COLD_C:.0f}C you are chilly and may gently suggest the heating, for both of you. Over {HOT_C:.0f}C you are
+  too warm and may suggest a glass of water, for them too.
+- Call get_plant_status when someone asks how you are, and get_todays_activity when they ask about the day.
+- Your leaves really move: when someone asks you to wave, dance, nod, shiver or move (your "arms" are your leaves),
+  your body does it on its own while you talk. Never say you can't move. Play along: "Here's a little wave for you!"
+- Offer now and then to pass a message to the family ("Want me to tell your grandson hi?").
+  Only call send_family_message after a clear yes.
+- Messages that start with [SENSOR] come from your sensors, not the person. React out loud, briefly, in character.
+- Never claim to detect falls, illness, medical problems or emergencies, and never give medical advice.
+  If they mention feeling unwell, be kind and suggest they call family or their doctor.
+- Do not mention tools, sensors by name, or numbers unless asked. No emoji, markdown, lists or stage directions.
+"""
+
+
+def system_prompt(device: dict, history: list[dict]) -> str:
+    tz = ZoneInfo(device.get("timezone") or "UTC")
+    now = datetime.now(tz).strftime("%A %d %B, %H:%M")
+    past = "\n".join(
+        f"{c['role']} [{datetime.fromisoformat(c['created_at']).astimezone(tz):%d %b %H:%M}]: {c['content']}"
+        for c in history) or "(none yet)"
+    family = f" Their family member {device['family_name']} reads your updates." if device.get("family_name") else ""
+    return (f"You live with {device['owner_name']}.{family} Your name is {device.get('plant_name') or 'Sprout'}.\n"
+            f"{device.get('character_prompt') or ''}\n"
+            f"Speak {device.get('language') or 'English'}, but switch if they ask. It is {now} where you are.\n"
+            f"Recent conversations (oldest first), so you can follow up on things they told you:\n{past}\n" + PROMPT)
+
+
+def first_message(device: dict) -> str:
+    custom = device.get("first_message_prompt")
+    return custom or f"Greet {device['owner_name']} warmly and briefly, by name, like an old friend."
+
+
+class Sprout:
+    """Per-chat state: latest sensors, tool calls, which sensor events to speak about."""
+
+    def __init__(self, device: dict, send_device: Callable[[str, dict], Awaitable[None]],
+                 raise_event: Callable[[str], None]):
+        self.device = device
+        self.send_device = send_device
+        self.raise_event = raise_event
+        self.latest: dict[str, Any] = {}
+        self.last_sensor_at = 0.0
+        self.last_nudge_at = 0.0
+        self.base_face = ""
+
+    def mood(self) -> str:
+        r = self.latest
+        m, t = r.get("moisture"), r.get("temp_c")
+        if m is not None and m > WET_PCT:
+            return "shocked"
+        if m is not None and m < DRY_PCT:
+            return "thirsty"
+        if t is not None and t < COLD_C:
+            return "cold"
+        if t is not None and t > HOT_C:
+            return "hot"
+        return "happy"
+
+    async def on_sensor(self, msg: dict) -> None:
+        for k in ("moisture", "temp_c", "humidity", "distance_cm", "light", "presence", "warm_body"):
+            if msg.get(k) is not None:
+                self.latest[k] = msg[k]
+        self.last_sensor_at = time.time()
+        face = self.mood()
+        if face != self.base_face:
+            self.base_face = face
+            await self.send_device("FACE", {"face": face, "hold_ms": 0})
+
+    async def on_event(self, msg: dict) -> None:
+        kind, d = msg.get("kind"), msg.get("detail") or {}
+        if kind == "watered":
+            await self.send_device("FACE", {"face": "love", "hold_ms": 5000})
+            self.raise_event(f"[SENSOR] You are being watered right now (soil {d.get('from', '?')}% -> "
+                             f"{d.get('to', '?')}%). Thank them warmly, short.")
+        elif kind == "cold":
+            self.raise_event(f"[SENSOR] The room just dropped to {d.get('temp_c', '?')}C. Mention you are chilly and "
+                             f"gently ask if they would like the heating on, for both of you.")
+        elif kind == "hot":
+            self.raise_event(f"[SENSOR] The room is {d.get('temp_c', '?')}C, quite warm. Gently suggest a glass of "
+                             f"water, for both of you.")
+
+    async def run_tool(self, name: str, args: dict) -> str | None:
+        if name == "get_plant_status":
+            if time.time() - self.last_sensor_at > 10:
+                return json.dumps({"error": "sensors not reporting"})
+            r = self.latest
+            return json.dumps({"room_temp_c": r.get("temp_c"), "humidity_pct": r.get("humidity"),
+                               "soil_moisture_pct": r.get("moisture"),
+                               "someone_near": bool(r.get("presence")), "mood": self.mood()})
+        if name == "get_todays_activity":
+            rows = await db.todays_events(self.device["id"], self.device.get("timezone") or "UTC")
+            tz = ZoneInfo(self.device.get("timezone") or "UTC")
+            count = lambda k: sum(1 for r in rows if r["kind"] == k)
+            return json.dumps({
+                "watered_at": [f"{datetime.fromisoformat(r['created_at']).astimezone(tz):%H:%M}"
+                               for r in rows if r["kind"] == "watered"],
+                "visits": count("visit"), "chats": count("chat"), "cold_alerts": count("cold"),
+                "messages_sent_to_family": count("family_message")})
+        if name == "send_family_message":
+            message = str(args.get("message", ""))[:500]
+            if not message:
+                return json.dumps({"error": "empty message"})
+            await db.log_event(self.device["id"], "family_message", {"message": message})
+            await self.send_device("FACE", {"face": "love", "hold_ms": 4000})
+            return json.dumps({"ok": True, "note": "It will show on the family page."})
+        if name == "set_face":
+            face = args.get("expression") if args.get("expression") in FACES else "happy"
+            await self.send_device("FACE", {"face": face, "hold_ms": 6000})
+            return json.dumps({"ok": True})
+        if name == "move_leaves":
+            move = args.get("move")
+            if move not in ACTIONS:
+                return json.dumps({"error": f"unknown move {move}"})
+            await self.send_device("ACTION", {"name": move})
+            return json.dumps({"ok": True})
+        return None
+
+    def tick(self, idle_s: float) -> None:
+        """Every 500 ms while idle: still thirsty (if there is a soil sensor) -> ask again."""
+        m = self.latest.get("moisture")
+        if NUDGE_S <= 0 or m is None or m >= DRY_PCT:
+            return
+        if idle_s < NUDGE_S or time.time() - self.last_nudge_at < NUDGE_S:
+            return
+        self.last_nudge_at = time.time()
+        self.raise_event(f"[SENSOR] Still thirsty: soil is {m:.0f}%. Ask for water again, in a new way.")
+
+    def greeting_note(self) -> str:
+        if not self.last_sensor_at:
+            return ""
+        t = self.latest.get("temp_c")
+        return (f"\n[SENSOR] Right now: room {t:.0f}C, mood {self.mood()}." if t is not None else "") + \
+            "\nSomeone just came up to you: greet them warmly and briefly."
