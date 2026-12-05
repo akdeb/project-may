@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import type { NextResponse } from "next/server";
 import { db } from "./supabase";
 import type { Member } from "./notes";
 export const cookieName="sprout_family";
@@ -10,6 +11,22 @@ function signature(member:Member,expires:number,token:string){
 export function ticket(member:Member,token:string){
   const expires=Math.floor(Date.now()/1000)+lifetime;
   return [member.id,expires,signature(member,expires,token)].join(".");
+}
+// The browser receives only a signed session. The invitation stays out of the response.
+export async function openFamilySession(code: unknown, url: URL, res: NextResponse): Promise<boolean> {
+  if (typeof code !== "string" || !/^[a-f0-9]{32}$/i.test(code)) return false;
+  const token = code.toLowerCase();
+  const {data, error} = await db().from("family_members")
+    .select("id,device_id").eq("access_token", token).maybeSingle();
+  if (error) throw error;
+  if (!data) return false;
+
+  res.cookies.set(cookieName, ticket(data, token), {
+    httpOnly: true, secure: url.protocol === "https:", sameSite: "lax", path: "/", maxAge: lifetime,
+  });
+  res.headers.set("Cache-Control", "private, no-store");
+  res.headers.set("Referrer-Policy", "no-referrer");
+  return true;
 }
 export async function currentMember():Promise<Member|null>{
   const value=(await cookies()).get(cookieName)?.value;
@@ -26,5 +43,10 @@ export function privateJson(value:unknown,status=200){
 }
 export function sameSite(req:Request){
   const origin=req.headers.get("origin");
-  return !origin || origin===new URL(req.url).origin;
+  if (!origin) return true;
+  const url = new URL(req.url);
+  // A custom Next server can use an internal request URL. Host still identifies
+  // the browser-facing authority and cannot be overridden by a cross-origin form.
+  const host = req.headers.get("host");
+  return origin === url.origin || (!!host && origin === url.protocol + "//" + host);
 }

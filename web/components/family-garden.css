@@ -151,3 +151,5 @@
 .thermal-live { font-size:.72rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:2px 8px; border-radius:99px; background:#e3e3dc; color:#5d6a60; vertical-align:middle; margin-left:6px; }
 .thermal-live.on { background:#fad9c7; color:#8a3d22; }
 .thermal-note { font-size:.82rem; opacity:.75; }
+.garden-app .garden-panel>.note-box{margin-top:12px;padding:0;border:0;box-shadow:none}
+.garden-app .postbox-invitation{width:100%;padding:11px 14px;background:#fbfcf8;border:2px solid var(--edge);border-radius:12px;font:inherit}

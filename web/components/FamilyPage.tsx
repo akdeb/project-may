@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import FamilyAccessForm from "./FamilyAccessForm";
 import type { Today } from "@/lib/day";
 import { startDay, move, type Gesture } from "@/lib/demo-window";
 import { demoPostcard } from "@/lib/demo-postcard";
@@ -16,7 +16,7 @@ import "./family-garden.css";
 
 const views = [
   {key:"home", label:"Windowsill", short:"Home", icon:"home"},
-  {key:"messages", label:"Messages", short:"Messages", icon:"mail"},
+  {key:"messages", label:"Postbox", short:"Postbox", icon:"mail"},
   {key:"mood", label:"GoGo mood", short:"Mood", icon:"mood"},
   {key:"day", label:"Her day", short:"Her day", icon:"day"},
   {key:"nudges", label:"Nudges", short:"Nudges", icon:"bell"},
@@ -27,6 +27,7 @@ const activities = [
   {name:"Productivity", art:"focus", detail:"One small focus", length:"Focus timer"},
   {name:"Wind down", art:"wind", detail:"A slower breath", length:"1 minute"},
 ] as const;
+const livePostbox="/?view=postbox#messages";
 const demoActions: Gesture[] = ["Walk up","Water plant","Cool room","Warm room","Daily chat","Send hello"];
 
 function ReadingCard({day, demo}: {day:Today|null; demo:boolean}) {
@@ -45,8 +46,8 @@ function ReadingCard({day, demo}: {day:Today|null; demo:boolean}) {
   </section>;
 }
 
-export default function FamilyPage({demo=false,startOnNudges=false}: {demo?:boolean;startOnNudges?:boolean}) {
-  const [view,setView]=useState<View>(startOnNudges?"nudges":"home");
+export default function FamilyPage({demo=false,initialView="home"}: {demo?:boolean;initialView?:"home"|"messages"|"nudges"}) {
+  const [view,setView]=useState<View>(initialView);
   const completed=useCompletedRoutines(view==="home");
   const [routine,setRoutine]=useState<Routine|null>(null);
   const [day,setDay]=useState<Today|null>(null);
@@ -58,11 +59,12 @@ export default function FamilyPage({demo=false,startOnNudges=false}: {demo?:bool
   const linkInfo=useRef<HTMLDialogElement>(null);
   const onHash=useCallback(()=>{
     const [key,mode]=window.location.hash.slice(1).split("/");
-    const route=views.find(v=>v.key===key)?.key ?? (startOnNudges?"nudges":"home");
+    if(demo && key==="messages"){window.location.replace(livePostbox);return;}
+    const route=views.find(v=>v.key===key)?.key ?? initialView;
     setView(route);
     setRoutine(activities.find(a=>a.art===mode)?.name ?? null);
     window.scrollTo(0,0);
-  },[startOnNudges]);
+  },[initialView,demo]);
   useEffect(()=>{
     if(window.location.hash)queueMicrotask(onHash);
     window.addEventListener("hashchange",onHash);
@@ -115,7 +117,8 @@ export default function FamilyPage({demo=false,startOnNudges=false}: {demo?:bool
     finally{setReading(false);}
   }
   const linkButton=<button className="garden-textlink" onClick={()=>linkInfo.current?.showModal()}><GardenIcon name="link" size={17}/>About the family link</button>;
-  const nav=views.map(v=><a href={'#'+v.key} key={v.key} aria-current={view===v.key?"page":undefined} className={'nav-item nav-'+v.key}>
+  const postboxHref=demo?livePostbox:"#messages";
+  const nav=views.map(v=><a href={v.key==="messages"?postboxHref:'#'+v.key} key={v.key} aria-current={view===v.key?"page":undefined} className={'nav-item nav-'+v.key}>
     <span className="nav-icon"><GardenIcon name={v.icon}/></span><span className="nav-long">{v.label}</span><span className="nav-short">{v.short}</span></a>);
   return <div className="garden-app">
     <aside className="garden-rail"><a href="#home" className="garden-brand" aria-label="GoGo Granny home"><GardenArt name="sprout"/><span>GoGo Granny</span></a>
@@ -130,15 +133,15 @@ export default function FamilyPage({demo=false,startOnNudges=false}: {demo?:bool
       {view==="home" && <div className="garden-columns">
         <div className="garden-primary">
           <section className="garden-hero"><GardenScene dry={dry} cold={cold} eventId={events[0]?.id ?? 0}/>
-            <div className="hero-copy"><span className="speech-label"><span/> {plant} says</span><h2>Say hi to {name}!</h2><p>I can read your note aloud the next time we chat.</p>
-              <a className="garden-btn hero-action" href="#messages"><GardenIcon name="mail" size={18}/>Open messages</a></div>
+            <div className="hero-copy"><span className="speech-label"><span/> {plant} says</span><h2>Say hi to {name}!</h2><p>Leave a little hello in our family postbox.</p>
+              <a className="garden-btn hero-action" href={postboxHref}><GardenIcon name="mail" size={18}/>Open postbox</a></div>
           </section>
           <section className="garden-modes"><div className="section-head"><div><h2>GoGo mood</h2><p>Pick a little ritual to do with {plant}.</p></div><span className="routine-progress" aria-label={`${completed.length} of 3 routines completed here today`}><span aria-hidden="true">{activities.map(a=><i className={completed.includes(a.name)?"done":""} key={a.name}/>)}</span>{completed.length}/3 today</span></div>
             <div className="mode-grid">{activities.map(a=><a key={a.art} className={'mode-tile mode-'+a.art} href={'#mood/'+a.art}>
               <div className="mode-picture"><GardenArt name={a.art}/></div><strong>{a.name}</strong><span>{a.detail}</span><div className="mode-bottom"><small>{completed.includes(a.name)?"Done today ✓":a.length}</small><GardenIcon name="chevron" size={15}/></div>
             </a>)}</div></section>
           <section className="garden-panel home-postbox"><GardenArt name="letter"/><div><h2>Family postbox</h2>
-            <p>{messages.length?String(messages[0].detail.message):`A home for your notes and ${name}’s hellos.`}</p></div><a href="#messages" className="icon-link" aria-label="Open family postbox"><GardenIcon name="arrow"/></a></section>
+            <p>{messages.length?String(messages[0].detail.message):`A home for your notes and ${name}’s hellos.`}</p></div><a href={postboxHref} className="icon-link" aria-label="Open family postbox"><GardenIcon name="arrow"/></a></section>
         </div>
         <aside className="garden-side"><ReadingCard day={data} demo={demo}/>
           <section className="garden-panel postcard-card"><GardenArt name="day"/><h2>Her day</h2><p>{moments[0] || "A little postcard from Sprout, in its own words."}</p>
@@ -147,9 +150,9 @@ export default function FamilyPage({demo=false,startOnNudges=false}: {demo?:bool
         </aside>
       </div>}
       <section className="garden-subpage" hidden={view!=="messages"} aria-label="Family postbox">
-        <div className="sub-banner peach"><GardenArt name="letter"/><div><h2>Family postbox</h2><p>Send a note for Sprout to read aloud at the next chat.</p></div></div>
-        {family?<Notes name={name} demo={demo}/>:<div className="garden-panel"><h2>Send {name} a note</h2><p>Open your private family link to write a note or read the hellos {name} shared.</p>{linkButton}</div>}
-        {family && <section className="garden-panel"><h2>{photo?.startsWith("https://") && <span className="family-photo" style={{backgroundImage:`url(${JSON.stringify(photo)})`}}/>}Hellos from {name}</h2>
+        <div className="sub-banner peach"><GardenArt name="letter"/><div><h2>Family postbox</h2><p>Notes sent here and through your linked Telegram chat arrive in the same postbox.</p></div></div>
+        {!demo && view==="messages" && (data?.family?<Notes name={name}/>:<div className="garden-panel"><h2>Open your family postbox</h2><p>Enter the family code you used with the Telegram bot, or paste your invitation link.</p><FamilyAccessForm onOpened={()=>void load()}/></div>)}
+        {!demo && data?.family && <section className="garden-panel"><h2>{photo?.startsWith("https://") && <span className="family-photo" style={{backgroundImage:`url(${JSON.stringify(photo)})`}}/>}Hellos from {name}</h2>
           {messages.length?messages.map(e=><blockquote key={e.id}>{String(e.detail.message)}<cite>Shared through Sprout</cite></blockquote>):<p>{name} can ask Sprout to pass on a message. Their next hello will appear here.</p>}</section>}
       </section>
       {view==="mood" && <MoodActivity key={routine || "all"} initialRoutine={routine} dry={dry} cold={cold} eventId={events[0]?.id ?? 0}/>}
@@ -159,16 +162,16 @@ export default function FamilyPage({demo=false,startOnNudges=false}: {demo?:bool
         {family && <section className="garden-panel"><h2>Little moments</h2>{moments.length?<ul className="moment-list">{moments.map(m=><li key={m}><GardenIcon name="heart" size={16}/>{m}</li>)}</ul>:<p>The next shared moment will find a home here.</p>}</section>}
         {family && !demo && <ThermalView name={name}/>}</div><ReadingCard day={data} demo={demo}/></div>}
       {view==="nudges" && <div className="garden-subpage"><section className="sub-banner lilac"><span className="banner-bell"><GardenIcon name="bell" size={36}/></span><div><h2>A reason to reach out</h2><p>{nudge}</p></div></section>
-        <a className="garden-btn compact" href="#messages"><GardenIcon name="mail" size={17}/>Open messages</a></div>}
+        <a className="garden-btn compact" href={postboxHref}><GardenIcon name="mail" size={17}/>Open postbox</a></div>}
       {family && <DeviceNudges event={events[0]} demo={demo} visible={view==="nudges"} open={openNudges}/>}
-      {demo && <details className="garden-demo"><summary>Rehearsal controls</summary><div>{demoActions.map(g=><button key={g} onClick={()=>{setSample(d=>move(d,g));setInsight("");if(g==="Send hello")window.location.hash="messages";}}>{g}</button>)}</div></details>}
+      {demo && <details className="garden-demo"><summary>Rehearsal controls</summary><div>{demoActions.map(g=><button key={g} onClick={()=>{setSample(d=>move(d,g));setInsight("");}}>{g}</button>)}</div></details>}
       <footer className="garden-footer">Sprout is a companion. It cannot detect falls, illness or emergencies.</footer>
     </main>
     <nav className="mobile-nav" aria-label="Mobile navigation">{nav}</nav>
     <dialog className="garden-dialog" ref={linkInfo} onClick={e=>{if(e.target===e.currentTarget)linkInfo.current?.close();}}>
       <div><button className="dialog-close" aria-label="Close" onClick={()=>linkInfo.current?.close()}><GardenIcon name="close" size={18}/></button>
         <GardenArt name="letter"/><h2>Your private family link</h2><p>Each family member has a personal invitation. Opening it connects this browser to their Gran’s plant, so they can send a note and see the moments she shares.</p>
-        <p>You can explore the activities here, or practise sending a note in the demo garden.</p><Link prefetch={false} className="garden-btn" href="/?demo=1#messages" onClick={()=>linkInfo.current?.close()}>Try the demo postbox <GardenIcon name="arrow" size={16}/></Link></div>
+        <p>Use the same family code here and in your Telegram chat with Sprout.</p><a className="garden-btn" href={postboxHref} onClick={()=>linkInfo.current?.close()}>Open family postbox <GardenIcon name="arrow" size={16}/></a></div>
     </dialog>
   </div>;
 }
