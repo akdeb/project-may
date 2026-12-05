@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useEffectEvent, useState } from "react";
 import FamilyPage from "./FamilyPage";
-import SproutScene from "./SproutScene";
+import MoodActivity from "./MoodActivity";
 import { clock, gestures, move, startDay, summary, todaysEvents, type Entry, type Gesture, type WindowDay } from "@/lib/demo-window";
 
-const modes = ["Windowsill", "Messages", "Stats", "Alerts"] as const;
+const modes = ["GoGo mood", "Messages", "Stats", "Alerts"] as const;
 type Mode = typeof modes[number];
 const marks = ["✿", "✉", "▥", "♢"];
 const icons: Record<Entry["kind"],string> = { presence:"◉", quiet:"◷", morning:"☼", check:"✓", reminder:"◒", visit:"☀", watered:"◒", cold:"❄", warm:"☀", chat:"◌", family_message:"✉" };
@@ -14,7 +14,7 @@ const titleFor = (e: Entry) => e.kind === "quiet" ? "Morning check-in" : e.kind 
 
 export default function GrannyDashboard() {
   const [day, setDay] = useState<WindowDay>(startDay);
-  const [mode,setMode] = useState<Mode>("Windowsill");
+  const [mode,setMode] = useState<Mode>("GoGo mood");
   const [live,setLive] = useState(false);
   const [asked,setAsked] = useState(false);
   const [compose,setCompose] = useState<"Daily chat" | "Send hello" | null>(null);
@@ -106,23 +106,23 @@ export default function GrannyDashboard() {
   if(live)return <><div className="gg-live"><button onClick={()=>setLive(false)}>← Demo windowsill</button></div><FamilyPage/></>;
   return <main className="gg">
     <header className="gg-bar"><div className="gg-brand"><span aria-hidden>✿</span> GoGo Granny</div><button className="gg-inbox" onClick={()=>setMode("Alerts")} aria-label={`Alerts, ${unread} unread`}>♢ <b>{unread}</b></button></header>
-    <section className="gg-hero">
-      <div className="gg-intro"><small>Lydia’s kitchen · {mood}</small><h1>Sprout<span>.</span></h1>
+    <nav className="gg-nav" aria-label="Dashboard modes">{modes.map((m,i)=><button key={m} data-slot={i} aria-pressed={mode===m} onClick={()=>setMode(m)}><span aria-hidden>{marks[i]}</span>{m}</button>)}</nav>
+    <div hidden={mode !== "GoGo mood"}><MoodActivity dry={thirsty} cold={day.temp<16} eventId={latest.id}>
+        <p className="mood-location">Lydia’s kitchen · {mood}</p>
         <p aria-live="polite">{asked ? summary(day) : latest.reply ?? (day.temp<16 ? "It’s chilly by the window today." : thirsty ? "My leaves could use a little drink." : "That drink perked me right up.")}</p>
         <button className="gg-ask" onClick={()=>setAsked(!asked)}>{asked?"Back to Sprout":"Ask Sprout"} <span aria-hidden>↗</span></button>
-      </div><div className="gg-window"><SproutScene dry={thirsty} cold={day.temp<16} eventId={day.events[0].id}/></div>
-    </section>
-    <section className="gg-demo"><div className="gg-source"><strong>Sprout demo · {clock(latest.minute)}</strong><button onClick={()=>setLive(true)}>View live plant →</button></div>
+    </MoodActivity></div>
+    <details className="gg-demo"><summary>Plant simulator · {clock(latest.minute)}</summary><div className="gg-source"><strong>Sprout demo · {clock(latest.minute)}</strong><button onClick={()=>setLive(true)}>View live plant →</button></div>
       <p>Sprout clips to Lydia’s plant. Try a sensor or a conversation to update her family’s view.</p><div className="gg-actions">{gestures.map(g=><button key={g} onClick={()=>chooseAction(g)}>{g}</button>)}</div>
       <label className="gg-voice"><input type="checkbox" checked={voice} onChange={e=>{
         if (!("speechSynthesis" in window)){setNotice("Speech is unavailable here. Sprout’s replies appear above.");return;}
         setVoice(e.target.checked); if(!e.target.checked) window.speechSynthesis.cancel();
       }}/> Speak Sprout’s demo replies aloud</label>
       {compose && <form onSubmit={e=>{e.preventDefault();act(compose);}}><label htmlFor="family-note">{compose==="Daily chat" ? "Morning, Lydia. How are you feeling today?" : "What would Lydia like to share?"}</label><textarea id="family-note" value={note} maxLength={500} placeholder={compose==="Daily chat" ? "I’ve been enjoying the new leaves." : "Sending you a little hello from the windowsill."} onChange={e=>setNote(e.target.value)} /><button className="gg-primary">{compose==="Daily chat" ? "Reply to Sprout" : "Share with family"}</button></form>}
-    </section>
-    <nav className="gg-nav" aria-label="Dashboard modes">{modes.map((m,i)=><button key={m} data-slot={i} aria-pressed={mode===m} onClick={()=>setMode(m)}><span aria-hidden>{marks[i]}</span>{m}</button>)}</nav>
+    </details>
+
     <section className="gg-content">
-      {mode==="Windowsill" && <><h2>Family update</h2><p className="gg-family-update">{summary(day)}</p><div className="gg-metrics"><Metric label="Approaches" value={count("visit")}/><Metric label="Chats" value={chats.length}/><Metric label="Waterings" value={count("watered")}/></div>
+      {mode==="GoGo mood" && <><h2>Family update</h2><p className="gg-family-update">{summary(day)}</p><div className="gg-metrics"><Metric label="Approaches" value={count("visit")}/><Metric label="Chats" value={chats.length}/><Metric label="Waterings" value={count("watered")}/></div>
         {messages[0] && <button className="gg-letter" onClick={()=>setMode("Messages")}><span>✉ &nbsp; Latest family note</span><strong>“{messages[0].text}”</strong><small>Read messages →</small></button>}
         <h3>Activity timeline</h3><ol className="gg-list">{today.map(e=><li key={e.id}><b aria-hidden>{icons[e.kind]}</b><span>{e.kind==="chat" ? "Lydia and Sprout had a chat." : e.text}</span><time>{clock(e.minute)}</time></li>)}</ol></>}
       {mode==="Messages" && <><h2>Family messages</h2>{messages.map(e=><blockquote key={e.id}><p>“{e.text}”</p><cite>Lydia · {clock(e.minute)}</cite></blockquote>)}{!messages.length && <p>No messages shared this morning.</p>}<h3>Conversation history</h3>{!chats.length && <p>No chats recorded this morning.</p>}{chats.map(e=><div className="gg-chat-time" key={e.id}>Lydia chatted with Sprout <time>{clock(e.minute)}</time></div>)}</>}
