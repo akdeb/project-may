@@ -62,7 +62,7 @@ async function generate(facts: string, instruction: string) {
   }
 }
 
-export async function plantUpdate(r: Reading, fresh: boolean) {
+export async function plantUpdate(r: Pick<Reading, "temp_c" | "humidity" | "moisture" | "light">, fresh: boolean) {
   const facts = JSON.stringify({ temperatureC: r.temp_c, humidityPct: r.humidity,
     soilMoisturePct: r.moisture, lightPct: r.light, fresh });
   const instruction = "Speak as Sprout, a cheerful houseplant. Write one short sentence of at most 18 words, no preamble or emoji. Use only these measured values; null means unknown. Give one gentle plant-care interpretation, avoiding certainty about health, watering, people, or trends. If fresh is false, explicitly refer to the last reading in the past tense and avoid present-tense advice.";

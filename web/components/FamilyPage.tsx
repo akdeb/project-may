@@ -3,15 +3,16 @@ import { useCallback, useEffect, useState } from "react";
 import type { Today } from "@/lib/day";
 import { startDay, move, type Gesture } from "@/lib/demo-window";
 import { demoPostcard } from "@/lib/demo-postcard";
-import SproutScene from "./SproutScene";
+import PlantHome from "./PlantHome";
 import Notes from "./Notes";
 import DeviceNudges from "./DeviceNudges";
 import MoodActivity from "./MoodActivity";
 
-const tabs=["Messages","GoGo mood","Her day","Nudges"] as const;
-const glyphs=["✉","✿","☀","♡"];
+type View = "Home" | "Messages" | "GoGo mood" | "Her day" | "Nudges";
+const pages = ["Home", "Activity", "Family"] as const;
+const icons = ["M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z", "M4 5h16v16H4z M8 2v6 M16 2v6 M4 10h16 M8 14h2 M14 14h2", "M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21v-2a7 7 0 0 1 14 0v2z M16 5a4 4 0 0 1 0 7 M19 15c2 1 3 3 3 6"];
 export default function FamilyPage({demo=false,startOnNudges=false}: {demo?:boolean;startOnNudges?:boolean}) {
-  const [tab,select]=useState<typeof tabs[number]>(startOnNudges?"Nudges":"Messages");
+  const [tab,select]=useState<View>(startOnNudges?"Nudges":"Home");
   const [day,setDay]=useState<Today|null>(null);
   const [sample,setSample]=useState(startDay);
   const [problem,setProblem]=useState("");
@@ -58,13 +59,12 @@ export default function FamilyPage({demo=false,startOnNudges=false}: {demo?:bool
     }catch{setInsight("Sprout couldn’t write a postcard just now. Please try again.");setProvider("");}
     finally{setReading(false);}
   }
-  return <main className="gg postcard">
-    <header className="gg-bar"><div className="gg-brand"><span aria-hidden>✿</span> GoGo Granny</div><small>{demo?"Demo day":"Family windowsill"}</small></header>
-    <section className="mascot-stage" aria-label="Sprout on the windowsill">
-      <div className="plant-halo"><SproutScene dry={dry} cold={cold} eventId={events[0]?.id ?? 0} routine={null} phase={null}/></div>
-      <h1>{data?.device.plant_name || "Sprout"}</h1>
-    </section>
-    <nav className="gg-nav" aria-label="Family page">{tabs.map((t,i)=><button key={t} data-slot={i} aria-pressed={tab===t} onClick={()=>select(t)}><span aria-hidden>{glyphs[i]}</span>{t}</button>)}</nav>
+  const page = tab === "Home" ? "Home" : tab === "Her day" || tab === "GoGo mood" ? "Activity" : "Family";
+  const homeName = name === "Gran" ? "Granny" : name;
+  return <main className="gg postcard granny-app">
+    <header className="granny-bar"><button onClick={()=>select("Home")} aria-label="GoGo Grandma home"><span aria-hidden>✳</span> GoGo Grandma</button>{demo && <small>Demo day</small>}</header>
+    {tab === "Home" && <PlantHome day={data} demo={demo} name={homeName} checkIn={()=>select("Messages")}/>}
+    {page !== "Home" && <div className="granny-subnav">{(page === "Activity" ? ["Her day","GoGo mood"] as const : ["Messages","Nudges"] as const).map(t=><button key={t} aria-pressed={tab===t} onClick={()=>select(t)}>{t}</button>)}</div>}
     {problem && !demo && <p role="status">{problem} <button onClick={()=>load()}>Try again</button></p>}
     {tab==="Messages" && <section className="gg-content"><h2>{photo?.startsWith("https://") && <span className="family-photo" style={{backgroundImage:`url(${JSON.stringify(photo)})`}}/>}Messages</h2>
       {(demo||data?.family) ? <Notes name={name} demo={demo}/> : data && <p>Open your private family link to send a note.</p>}
@@ -79,6 +79,7 @@ export default function FamilyPage({demo=false,startOnNudges=false}: {demo?:bool
     {tab==="Nudges" && <section className="gg-content"><h2>Nudges</h2><p className="postcard-text">{!data?"Waiting for a little news from Sprout.":!data.family&&!demo?"Send a little hello through your family link.":quiet?`It’s been quiet on the windowsill. Maybe give ${name} a call?`:cold?`It felt chilly by the window. A good reason to call and say hello to ${name}.`:`A little hello could make ${name}’s day.`}</p></section>}
     {(demo||data?.family) && <DeviceNudges event={events[0]} demo={demo} visible={tab==="Nudges"} open={openNudges}/>}
     {demo && <details className="gg-demo"><summary>Try a demo moment</summary><div className="gg-actions">{(["Walk up","Water plant","Cool room","Warm room","Daily chat","Send hello"] as Gesture[]).map(g=><button key={g} onClick={()=>{setSample(d=>move(d,g));setInsight("");if(g==="Send hello")select("Messages");}}>{g}</button>)}</div></details>}
+    <nav className="plant-nav" aria-label="Main navigation">{pages.map((p,i)=><button key={p} aria-current={page===p?"page":undefined} onClick={()=>select(p==="Activity"?"Her day":p==="Family"?"Messages":"Home")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[i]}/></svg>{p}</button>)}</nav>
     <footer>Sprout is a companion. It cannot detect falls, illness or emergencies.</footer>
   </main>;
 }

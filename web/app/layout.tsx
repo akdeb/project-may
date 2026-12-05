@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "GoGo Granny · Sprout’s windowsill",
+  title: "GoGo Grandma · Sprout’s windowsill",
   description: "How the day is going on the windowsill",
 };
 
