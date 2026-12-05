@@ -5,6 +5,7 @@ export type Today = {
   device: Device;
   day: string; // YYYY-MM-DD in the plant's timezone
   profile?: {preferred_name: string | null; photo_url: string | null; checkin_cutoff: string | null} | null;
+  readingFresh?: boolean;
   firstMoment?: string | null;
   latest: Reading | null;
   events: SproutEvent[];
@@ -73,6 +74,7 @@ export async function getToday(scopedId?:string): Promise<Today> {
     device,
     day,
     profile:profileRes.data,
+    readingFresh: !!latestRes.data && Date.now()-Date.parse(latestRes.data.created_at)<600000,
     firstMoment:[firstRes.data?.created_at, ...events.filter(e=>e.kind==="visit").map(e=>e.created_at)].filter(Boolean).sort()[0] ?? null,
     latest: (latestRes.data as Reading) ?? null,
     events,

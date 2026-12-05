@@ -1,65 +1,25 @@
-// The one LLM call (OpenAI): turn today's events into a short, warm message for the family.
-//
-// Rule for every word here: Sprout reports what it saw ("hasn't seen her since this morning").
-// It never claims to detect falls, illness or emergencies.
-import OpenAI from "openai";
 import type { Today } from "./day";
 
-const MODEL = process.env.SUMMARY_MODEL ?? "gpt-5.4-mini";
-
-const SYSTEM = `You are Sprout, a talking houseplant who lives with an older person. Once a day you send their
-family a short update. Write 2 or 3 warm, plain sentences in the first person as Sprout, starting with "Sprout says:".
-Mention when you were watered, how many times you chatted or saw them, and the room temperature if notable.
-Pass on any message they asked you to send, word for word in spirit.
-Only report what the events show. Never mention or guess at health, falls, illness, mood problems or emergencies.
-If you have not seen them for a while, say plainly when you last saw them, without alarm.
-No emoji, no lists, no markdown.`;
-
-const time = (iso: string, tz: string) =>
-  new Date(iso).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
-
-function describe(t: Today): string {
-  const tz = t.device.timezone;
-  const lines = [...t.events].reverse().map((e) => {
-    const detail = e.detail && Object.keys(e.detail).length ? ` ${JSON.stringify(e.detail)}` : "";
-    return `${time(e.created_at, tz)} ${e.kind}${detail}`;
-  });
-  const r = t.latest;
-  return [
-    `Person: ${t.device.owner_name}. Family reader: ${t.device.family_name ?? "the family"}.`,
-    `Now: ${new Date().toLocaleString("en-GB", { timeZone: tz })}.`,
-    r ? `Latest sensors: soil ${r.moisture ?? "?"}%, room ${r.temp_c ?? "?"}C, humidity ${r.humidity ?? "?"}%.` : "",
-    `Today's events (oldest first):`,
-    lines.length ? lines.join("\n") : "(none yet)",
-  ].join("\n");
-}
-
-// No API key? A plain template still gives the demo something to show.
-function template(t: Today): string {
-  const tz = t.device.timezone;
-  const name = t.device.owner_name;
-  const watered = t.events.find((e) => e.kind === "watered"); // events are newest first
-  const lastSeen = t.events.find((e) => e.kind === "visit" || e.kind === "chat" || e.kind === "watered");
-  const parts = [
-    watered ? `${name} watered me at ${time(watered.created_at, tz)}` : `I haven't been watered yet today`,
-    `we chatted ${t.counts.chats} time${t.counts.chats === 1 ? "" : "s"}`,
-  ];
-  const temp = t.latest?.temp_c != null ? `, and the room's ${Math.round(t.latest.temp_c)}°C` : "";
-  const seen = lastSeen ? ` I last saw ${name} at ${time(lastSeen.created_at, tz)}.` : "";
-  return `Sprout says: ${parts.join(", ")}${temp}.${seen}`;
-}
-
-export async function writeSummary(t: Today): Promise<string> {
-  if (!process.env.OPENAI_API_KEY) return template(t);
-
-  const client = new OpenAI();
-  const res = await client.chat.completions.create({
-    model: MODEL,
-    messages: [
-      { role: "system", content: SYSTEM },
-      { role: "user", content: describe(t) },
-    ],
-  });
-  const text = res.choices[0]?.message?.content?.trim();
-  return text || template(t);
+export async function writeSummary(day: Today) {
+  const fresh = day.readingFresh;
+  const r = fresh ? day.latest : null;
+  const facts = {temperatureC:r?.temp_c ?? null, humidityPct:r?.humidity ?? null, soilMoisturePct:r?.moisture ?? null,
+    freshReading:!!r, watered:day.counts.watered, chats:day.counts.chats};
+  const fallback=r?.temp_c!=null && r.temp_c<16 ? "Sprout says: It feels chilly by my pot. A spot away from a draught might be worth a look." :
+    r?.moisture!=null && r.moisture<30 ? "Sprout says: My soil reading looks low. A gentle touch of the soil could help you decide if I need a drink." :
+    day.counts.chats ? "Sprout says: We chatted today. A note from home would give us something lovely to share next time." :
+    "Sprout says: I’d love a little hello from home. I don’t have enough fresh clues to say how my plant is doing.";
+  const result={message:fallback,source:"Sprout’s template"};
+  if(!process.env.ANTHROPIC_API_KEY)return result;
+  try {
+    const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",cache:"no-store",signal:AbortSignal.timeout(12000),
+      headers:{"content-type":"application/json","anthropic-version":"2023-06-01","x-api-key":process.env.ANTHROPIC_API_KEY},
+      body:JSON.stringify({model:process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",max_tokens:160,
+        system:"You are Sprout writing a tiny postcard to family abroad. Start with Sprout says: and write two short, warm sentences. Relate available fresh room or soil measurements to a tentative plant-care suggestion. No diagnosis of a plant or person, no claim about human health or safety. Missing or old readings mean unknown. A chat count says only that a chat happened. Never invent conversation content or infer plant species. If there are few clues, invite a hello. No lists.",
+        messages:[{role:"user",content:JSON.stringify(facts)}]})});
+    if(!res.ok)return result;
+    const data=await res.json();
+    const text=data.content?.find((part:{type:string})=>part.type==="text")?.text?.trim();
+    return text?{message:text,source:"Claude"}:result;
+  }catch{return result;}
 }

@@ -9,12 +9,13 @@ export async function POST() {
   await connection();
   try {
     const today = await getToday();
-    const message = await writeSummary(today);
+    const result = await writeSummary(today);
+    const { message } = result;
     const { error } = await db()
       .from("summaries")
       .insert({ device_id: today.device.id, day: today.day, message });
     if (error) throw error;
-    return Response.json({ message });
+    return Response.json(result);
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }
