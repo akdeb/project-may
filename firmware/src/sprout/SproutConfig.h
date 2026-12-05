@@ -28,8 +28,9 @@ constexpr int DHT_MODEL = 22;   // 22 for DHT22/AM2302, 11 for DHT11
 // Soil: raw 12-bit ADC at the two ends. Defaults from ElatoAI's AssemblyAI plant demo, same probe type:
 // it reads HIGHER when watered (~1000-1080 in dry soil, a pour pushes it to ~1430+). Either direction works.
 // Calibrate from the "[Sprout] ... soil raw=" log: probe in dry soil, then in a cup of water.
-constexpr int SOIL_DRY_RAW = 1000;
-constexpr int SOIL_WET_RAW = 1600;
+// THIS pot, measured: ~784 before watering, ~855 after a big pour (higher = wetter, but a small swing).
+constexpr int SOIL_DRY_RAW = 780;
+constexpr int SOIL_WET_RAW = 900;
 // Light: raw ADC in a dark room vs. under a lamp.
 constexpr int LDR_DARK_RAW = 200;
 constexpr int LDR_BRIGHT_RAW = 3500;
@@ -37,7 +38,7 @@ constexpr int LDR_BRIGHT_RAW = 3500;
 // ---------------- behaviour ----------------
 constexpr float DRY_PCT = 30;          // below: thirsty
 constexpr float WET_PCT = 75;          // above: soaked
-constexpr float WATERED_RISE_PCT = 8;  // a rise this big within WATERED_WINDOW_MS = "she watered me"
+constexpr float WATERED_RISE_PCT = 20;  // a rise this big within WATERED_WINDOW_MS = "she watered me"
 constexpr uint32_t WATERED_WINDOW_MS = 15000;
 constexpr float COLD_C = 16;           // the room is chilly (for her too)
 constexpr float HOT_C = 28;
@@ -61,5 +62,5 @@ constexpr uint32_t VOICE_MAX_MS = 10ul * 60 * 1000; // hard cap on one chat
 constexpr uint32_t VOICE_CONNECT_TIMEOUT_MS = 15 * 1000;
 
 // Telemetry to Supabase
-constexpr uint32_t READING_INTERVAL_MS = 60 * 1000;  // one row in `readings` a minute
+constexpr uint32_t READING_INTERVAL_MS = 5 * 1000;   // one row in `readings` every 5 s
 constexpr uint32_t LIVE_FRAME_MS = 1000;             // sensor frame to the voice server during a chat

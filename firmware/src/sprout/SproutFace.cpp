@@ -186,7 +186,8 @@ static void drawEyes(Face f, bool held, bool talking, bool listening, uint32_t n
   }
   int cy = 32 + (talking ? int(roundf(2.0f * sinf(t * 11.0f))) : 0); // bob while speaking
   int dx = int(constrain(faceLook, -1.0f, 1.0f) * 16);             // look at the warm body
-  bool arch = f == FACE_HAPPY && held;                              // a "happy" from the voice: ^ ^
+  bool arch = f == FACE_HAPPY;                                      // happy is always smiling eyes: ^ ^
+  (void)held;
   for (int side = 0; side < 2; side++) {
     bool left = side == 0;
     int cx = 64 + dx + (left ? -EYE_GAP / 2 : EYE_GAP / 2);
