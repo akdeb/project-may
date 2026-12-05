@@ -1,17 +1,17 @@
 # Data: what's in Supabase and how to read it
 
-For the family page (`web/`). The schema lives in `supabase/migrations/20261205000000_sprout_schema.sql`;
-this file explains it. If the two disagree, the migration is right: tell the backend owner.
+For the family page (`web/`). The schema lives in `supabase/migrations/` (`20261205000000_sprout_schema.sql`,
+then `20261205150000_profiles_family_members.sql`); this file explains it. If the two disagree, the migration is right: tell the backend owner.
 
 - **Project:** Supabase cloud `plant-companion`, `https://ozljellkhsvtzgrhopyi.supabase.co` (eu-west-1)
 - **Seed device:** id `00000000-0000-0000-0000-000000000001`, device key **`dev-sprout-key`**, owner "Gran",
-  timezone `Europe/London`. The seed adds a few hours of history so the page has something to show.
+  timezone `Europe/London`, profile name "Lydia", one family member (Mosa, grandson). The seed adds a few hours of history so the page has something to show.
 
 ## Keys: who uses which
 
 | Key          | Where                                                             | Can do                                                                                |
 | ------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| anon         | the board (`firmware/src/sprout/secrets.h`)                       | Only call `rpc/sprout_ingest`. Reading a table returns `[]`, writing one returns 401. |
+| anon         | the board (`firmware/src/sprout/secrets.h`)                       | Only call `rpc/sprout_ingest`. Reading a table returns `[]` (`profiles`, `family_members`: 401), writing one returns 401. |
 | service role | `web` route handlers and `web/lib/` **only**, plus `voice-server` | Everything. Bypasses RLS.                                                             |
 
 The service-role key must never reach the browser. Read it as `process.env.SUPABASE_SERVICE_ROLE_KEY` in server code
@@ -107,6 +107,52 @@ there can be several per day, so show the newest.
 }
 ```
 
+### `profiles`: who Sprout lives with (one per device)
+
+**No health or medical data goes here:** no conditions, medication, diagnoses or care needs. Only routine and
+conversation context. The table comment in the migration says so too.
+
+| Column           | Type         | Notes                                                                                  |
+| ---------------- | ------------ | -------------------------------------------------------------------------------------- |
+| `id`             | uuid         |                                                                                        |
+| `device_id`      | uuid, unique | → `devices.id`; one profile per plant                                                  |
+| `preferred_name` | text, null   | what Sprout and the page call her, e.g. "Lydia" (`devices.owner_name` is the fallback) |
+| `photo_url`      | text, null   |                                                                                        |
+| `wake_time`      | time, null   | her usual time up, **local** to `devices.timezone`                                     |
+| `checkin_cutoff` | time         | default `10:00`, local. If nothing's been noticed by then, the page can say so         |
+| `interests`      | text[]       | conversation topics; `{}` if none                                                      |
+| `notes`          | text, null   | short (max 500 chars), practical, non-medical: "likes the radio on"                    |
+| `created_at`     | timestamptz  |                                                                                        |
+| `updated_at`     | timestamptz  | set automatically on every update                                                      |
+
+```json
+{
+    "device_id": "00000000-0000-0000-0000-000000000001",
+    "preferred_name": "Lydia",
+    "photo_url": null,
+    "wake_time": null,
+    "checkin_cutoff": "10:00:00",
+    "interests": ["gardening", "her grandchildren"],
+    "notes": null
+}
+```
+
+A device may have no profile yet (`maybeSingle()` returns `null`), so fall back to `devices.owner_name`.
+`checkin_cutoff` is wording for the page ("hasn't been seen yet this morning"), never an alarm. See the ground rules in `AGENTS.md`.
+
+### `family_members`: who can open the family page
+
+| Column         | Type         | Notes                                                       |
+| -------------- | ------------ | ----------------------------------------------------------- |
+| `id`           | uuid         |                                                             |
+| `device_id`    | uuid         | → `devices.id`; a plant can have several family members     |
+| `name`         | text         | e.g. "Mosa"                                                 |
+| `relationship` | text, null   | e.g. "grandson"                                             |
+| `access_token` | text, unique | 32 hex chars, random by default. The secret in `/f/<token>` |
+| `created_at`   | timestamptz  |                                                             |
+
+See [Family links](#family-links) below.
+
 ## Event kinds
 
 | `kind`           | `detail`                                                              | Written by   | When                                                           |
@@ -169,6 +215,53 @@ select * from readings
 where device_id = '00000000-0000-0000-0000-000000000001'
 order by created_at desc limit 1;
 ```
+
+**Get the profile for a device:**
+
+```ts
+const { data: profile } = await db()
+    .from("profiles")
+    .select("preferred_name, photo_url, wake_time, checkin_cutoff, interests, notes")
+    .eq("device_id", device.id)
+    .maybeSingle(); // null if no profile yet: fall back to device.owner_name
+```
+
+**Find the device by a family access token** (one round trip, with the device and profile embedded):
+
+```ts
+const { data: member } = await db()
+    .from("family_members")
+    .select(
+        "id, name, relationship, device:devices(id, plant_name, owner_name, timezone, profile:profiles(preferred_name, photo_url, checkin_cutoff))",
+    )
+    .eq("access_token", token)
+    .maybeSingle(); // null = unknown token -> 404
+// member.device.profile is an object (or null): profiles.device_id is unique, so it embeds one-to-one.
+```
+
+```sql
+select p.* from profiles p where p.device_id = '00000000-0000-0000-0000-000000000001';
+
+select f.name, f.relationship, d.id as device_id, d.plant_name, d.timezone
+from family_members f join devices d on d.id = f.device_id
+where f.access_token = 'de7f000000000000000000000000f001';
+```
+
+## Family links
+
+Each family member gets a private link: **`/f/<access_token>`** opens that family's page. There's no login, so the token is the only lock. Handle it like a password:
+
+- **Look it up server side** with the service-role client (a route handler or `lib/`, like `/api/today`). The anon key
+  can't read `profiles` or `family_members` at all: it gets `401 permission denied`, not `[]`.
+- **Unknown token → 404.** Use `notFound()`, the same response for a malformed or a missing token, with no hint about which.
+  Optionally reject anything that isn't `/^[0-9a-f]{32}$/` before querying.
+- **Never expose the token list.** No API that lists family members or tokens, and never send `access_token` to the browser
+  beyond the one already in the URL. Select only the columns the page needs.
+- Scope everything on the page to `member.device.id`, never to a device id taken from the request.
+- **Dev link:** `/f/de7f000000000000000000000000f001` → Mosa (grandson) → the seed plant (Lydia). It's in `seed.sql`
+  and in the cloud. **This repo is public, so that token isn't secret.** Delete it or rotate it before a real family uses the page.
+- **New family member:** `insert into family_members (device_id, name, relationship) values ('<device id>', 'Akash', 'grandson') returning access_token;`
+- **Revoke a link:** delete the row, or `update family_members set access_token = encode(extensions.gen_random_bytes(16), 'hex') where id = '…';`
 
 ## Faking the plant
 

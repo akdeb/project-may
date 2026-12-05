@@ -1,12 +1,15 @@
 # supabase/
 
-Schema: `migrations/20261205000000_sprout_schema.sql`. Seed (one plant, key `dev-sprout-key`, some history): `seed.sql`.
+Schema: `migrations/` (`20261205000000_sprout_schema.sql`, `20261205150000_profiles_family_members.sql`). Add new migrations; never edit an applied one. Seed (one plant, key `dev-sprout-key`, some history): `seed.sql`.
 
 ```bash
 supabase start          # local stack; prints the URL, anon key and service role key
 supabase db reset       # re-apply migrations + seed
-supabase link --project-ref <ref> && supabase db push   # cloud
+supabase link --project-ref <ref> && supabase db push --remote   # cloud
 ```
+
+**CLI v3:** `db push` targets the *local* stack unless you pass `--remote`. v3 also rejects `[inbucket]` in `config.toml`
+(it wants `[local_smtp]`). `db push` doesn't run `seed.sql` on the cloud. Don't use `--include-seed` there: it would duplicate the history rows.
 
 | Table | Written by | Read by |
 |---|---|---|
@@ -15,6 +18,8 @@ supabase link --project-ref <ref> && supabase db push   # cloud
 | `events` | firmware (rpc), voice-server (`chat`, `family_message`) | web, voice-server |
 | `conversations` | voice-server | voice-server (memory) |
 | `summaries` | web (`/api/summary`) | web |
+| `profiles` | you (SQL / Studio). **No health or medical data** | web, voice-server |
+| `family_members` | you (SQL / Studio) | web (`/f/<access_token>`, server side only) |
 
 RLS is on everywhere with no policies. The anon key can only call `sprout_ingest`, which checks the device key.
 voice-server and web use the service role key, on the server side only.
