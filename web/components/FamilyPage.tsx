@@ -4,6 +4,7 @@ import type { Today } from "@/lib/day";
 import { startDay, move, type Gesture } from "@/lib/demo-window";
 import { demoPostcard } from "@/lib/demo-postcard";
 import SproutScene from "./SproutScene";
+import Notes from "./Notes";
 import MoodActivity from "./MoodActivity";
 
 const tabs=["Messages","GoGo mood","Her day","Nudges"] as const;
@@ -64,11 +65,12 @@ export default function FamilyPage({demo=false}: {demo?:boolean}) {
     <nav className="gg-nav" aria-label="Family page">{tabs.map((t,i)=><button key={t} data-slot={i} aria-pressed={tab===t} onClick={()=>select(t)}><span aria-hidden>{glyphs[i]}</span>{t}</button>)}</nav>
     {problem && !demo && <p role="status">{problem} <button onClick={()=>load()}>Try again</button></p>}
     {tab==="Messages" && <section className="gg-content"><h2>{photo?.startsWith("https://") && <span className="family-photo" style={{backgroundImage:`url(${JSON.stringify(photo)})`}}/>}Messages</h2>
+      {(demo||data?.family) ? <Notes name={name} demo={demo}/> : data && <p>Open your private family link to send a note.</p>}
       {messageEvents.map(e=><blockquote key={e.id}><p>“{String(e.detail.message)}”</p><cite>{name} sent this through Sprout</cite></blockquote>)}
-      {!messageEvents.length && <p>{data?"No new hellos yet.":"Opening the windowsill…"}</p>}</section>}
+      {!messageEvents.length && (demo || data?.family || !data) && <p>{data?"No new hellos yet.":"Opening the windowsill…"}</p>}</section>}
     {tab==="Her day" && <section className="gg-content"><h2>Her day</h2>
       <p className="postcard-text">{insight || data?.summary?.message || (moments[0] ?? "Sprout has a place for today’s little moments.")}</p>
-      <button className="gg-primary" onClick={ask} disabled={reading||!data}>{reading?"Writing…":"Ask Sprout"}</button>
+      <button className="gg-primary" onClick={ask} disabled={reading||!data||(!demo&&!data.family)}>{reading?"Writing…":"Ask Sprout"}</button>
       {provider && <small className="post-source">{provider}</small>}
       {moments.length>0 && <ul className="moments">{moments.map(m=><li key={m}>{m}</li>)}</ul>}</section>}
     {tab==="GoGo mood" && <MoodActivity dry={dry} cold={cold} eventId={events[0]?.id ?? 0}><p>{cold?"A chilly windowsill today.":"Share a moment with Sprout."}</p></MoodActivity>}

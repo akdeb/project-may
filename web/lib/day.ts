@@ -5,6 +5,7 @@ export type Today = {
   device: Device;
   day: string; // YYYY-MM-DD in the plant's timezone
   profile?: {preferred_name: string | null; photo_url: string | null; checkin_cutoff: string | null} | null;
+  family?:boolean;
   readingFresh?: boolean;
   firstMoment?: string | null;
   latest: Reading | null;
