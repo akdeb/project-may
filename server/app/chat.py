@@ -77,6 +77,10 @@ class Chat:
             for packet in self.opus.flush():
                 await self.ws.send_bytes(packet)
         await self.send_device("RESPONSE.COMPLETE")
+        if self.sprout.note_ids_spoken and self.reply_sent_s > 1.5:
+            # The reply that carried the notes has been spoken in full: now they count as read.
+            ids, self.sprout.note_ids_spoken = self.sprout.note_ids_spoken, []
+            asyncio.create_task(self.mark_notes(ids))
         self.reply_started, self.reply_sent_s = 0.0, 0.0
         self.created_sent = self.responding = False
         self.last_activity = time.time()
@@ -148,6 +152,10 @@ class Chat:
                     asyncio.create_task(self.on_tool_call(m.tool_call))
                 sc = m.server_content
                 if sc and sc.interrupted:
+                    # Cut off mid-reply: any note in it was not heard. Leave it unread and announce it again later.
+                    for i in self.sprout.note_ids_spoken:
+                        self.sprout.note_ids_seen.discard(i)
+                    self.sprout.note_ids_spoken = []
                     self.opus.reset()
                     self.created_sent = False
                     await self.send_device("RESPONSE.COMPLETE")
@@ -172,6 +180,13 @@ class Chat:
                         await self.finish_reply()
                     else:
                         self.responding = False
+
+    async def mark_notes(self, ids: list[str]) -> None:
+        try:
+            await db.mark_notes_delivered(ids)
+            log.info("marked %d note(s) as read", len(ids))
+        except Exception as e:  # noqa: BLE001
+            log.error("could not mark notes read: %s", e)
 
     async def save_turn(self, user: str, agent: str) -> None:
         with suppress(Exception):
@@ -200,8 +215,14 @@ class Chat:
                         return
 
     async def ticker(self) -> None:
+        last_notes = time.time()
         while not self.closed:
             await asyncio.sleep(0.5)
+            if time.time() - last_notes > 15 and not self.responding and not self.pending_event:
+                last_notes = time.time()  # a note that arrives mid-chat gets read too
+                notes = await self.sprout.notes_to_read()
+                if notes:
+                    self.raise_event(notes)
             await self.fire_event()
             if not self.responding and not self.pending_event:
                 self.sprout.tick(time.time() - self.last_activity)
@@ -221,8 +242,10 @@ class Chat:
                 if self.sprout.last_sensor_at:
                     break
                 await asyncio.sleep(0.1)
+            notes = await self.sprout.notes_to_read()
             await self.send_text("Begin this call now, in character. Follow these first-message instructions; do "
-                                 "not read them aloud:\n" + first_message(self.device) + self.sprout.greeting_note())
+                                 "not read them aloud:\n" + first_message(self.device) + self.sprout.greeting_note()
+                                 + (f"\nAfter your hello, deliver this:\n{notes}" if notes else ""))
             try:
                 done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
                 for t in done:

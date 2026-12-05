@@ -60,6 +60,10 @@ TOOLS: list[dict[str, Any]] = [
                     "they clearly say yes. Write it in the first person as Sprout, e.g. "
                     "'Mum says hi and wants to know when you are visiting.'",
      "parameters": OBJ({"message": {"type": "string"}}, ["message"])},
+    {"name": "check_family_notes",
+     "description": "Check for notes the family has sent for the person you live with. Call it when they ask if "
+                    "there are any messages, or ask to hear a note again. Read what it returns aloud.",
+     "parameters": OBJ()},
     {"name": "set_face",
      "description": "Change the expression on your little screen face for a few seconds, to match a strong feeling.",
      "parameters": OBJ({"expression": {"type": "string", "enum": FACES}}, ["expression"])},
@@ -100,6 +104,9 @@ as null, you can't feel your soil, so don't talk about it.) They look after you,
   Never say you can't move.
 - Offer now and then to pass a message to the family ("Want me to tell your grandson hi?").
   Only call send_family_message after a clear yes.
+- Notes from the family arrive as messages starting with [NOTE]. Read each one aloud, warmly and word for word,
+  saying who it is from ("You've got a note from Akash, your grandson. He says: ..."). Never skip or shorten one.
+  Then ask if they would like to send something back, and use send_family_message if they say yes.
 - Messages that start with [SENSOR] come from your sensors, not the person. React out loud, briefly, in character.
 - Never claim to detect falls, illness, medical problems or emergencies, and never give medical advice.
   If they mention feeling unwell, be kind and suggest they call family or their doctor.
@@ -125,6 +132,18 @@ def first_message(device: dict) -> str:
     return custom or f"Greet {device['owner_name']} warmly and briefly, by name, like an old friend."
 
 
+def note_line(note: dict) -> str:
+    """One note as text for the voice: who it is from, and the words."""
+    who = note.get("family_member") or {}
+    # A name written on the note itself wins (Telegram/web senders); else the linked family member.
+    own = next((str(note[k]).strip() for k in ("name", "sender_name", "sender", "from_name", "author")
+                if isinstance(note.get(k), str) and note[k].strip()), "")
+    sender = own or who.get("name") or "someone in the family"
+    if who.get("relationship") and (not own or own.lower() == str(who.get("name", "")).lower()):
+        sender += f" (their {who['relationship']})"
+    return f"From {sender}: \"{note['body'].strip()}\""
+
+
 class Sprout:
     """Per-chat state: latest sensors, tool calls, which sensor events to speak about."""
 
@@ -136,6 +155,8 @@ class Sprout:
         self.latest: dict[str, Any] = {}
         self.last_sensor_at = 0.0
         self.last_nudge_at = 0.0
+        self.note_ids_spoken: list[str] = []   # notes handed to the voice in the reply being spoken now
+        self.note_ids_seen: set[str] = set()   # notes already announced in this chat
         self.base_face = ""
 
     def mood(self) -> str:
@@ -224,6 +245,15 @@ class Sprout:
             await db.log_event(self.device["id"], "family_message", {"message": message})
             await self.send_device("FACE", {"face": "love", "hold_ms": 4000})
             return json.dumps({"ok": True, "note": "It will show on the family page."})
+        if name == "check_family_notes":
+            new = await db.undelivered_notes(self.device["id"])
+            if new:
+                self.note_ids_spoken += [n["id"] for n in new]  # marked read once this reply has been spoken
+                return json.dumps({"new_notes": [note_line(n) for n in new],
+                                   "say": "Read each one aloud, word for word, saying who it is from."})
+            old = await db.recent_notes(self.device["id"])
+            return json.dumps({"new_notes": [], "already_read": [note_line(n) for n in old],
+                               "say": "No new notes. Offer to read the earlier ones again if there are any."})
         if name == "set_face":
             face = args.get("expression") if args.get("expression") in FACES else "happy"
             await self.send_device("FACE", {"face": face, "hold_ms": 6000})
@@ -235,6 +265,23 @@ class Sprout:
             await self.send_device("ACTION", {"name": move})
             return json.dumps({"ok": True})
         return None
+
+    async def notes_to_read(self) -> str:
+        """New notes from the family as a [NOTE] instruction, or "" if there are none. Remembers which ones it
+        handed over, so the chat can mark them read after the reply has been spoken."""
+        try:
+            notes = [n for n in await db.undelivered_notes(self.device["id"]) if n["id"] not in self.note_ids_seen]
+        except Exception:  # noqa: BLE001  (a database hiccup must not break the chat)
+            return ""
+        if not notes:
+            return ""
+        for n in notes:
+            self.note_ids_seen.add(n["id"])
+            self.note_ids_spoken.append(n["id"])
+        lines = "\n".join(note_line(n) for n in notes)
+        count = "a note" if len(notes) == 1 else f"{len(notes)} notes"
+        return (f"[NOTE] The family has sent {count} for {self.device['owner_name']}. Read aloud, word for word, "
+                f"saying who each is from:\n{lines}")
 
     def tick(self, idle_s: float) -> None:
         """Every 500 ms while idle: still thirsty (if there is a soil sensor) -> ask again."""

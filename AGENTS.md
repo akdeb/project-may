@@ -87,6 +87,11 @@ with a soil probe). The server writes `chat` and `family_message` `{message}`. T
   - `SESSION.END`
 - Audio: 16 kHz PCM16 up, Opus 24 kHz down.
 
+**Family notes** (`notes` table, written by the web page and the Telegram bot): at chat start, every 15 s during a chat, and
+when asked (`check_family_notes`), the server reads undelivered notes aloud with the sender's name (a name column on the note if
+there is one, else the linked `family_members` row). `delivered_at` is set only after the reply that carried them has been
+spoken in full; an interrupted or dropped reply leaves them unread (`server/app/chat.py`, `sprout.py`, `db.py`).
+
 **Live heat-map** (the app's "Warmth by the windowsill"): the board sends its 8x8 thermal grid (tenths of a °C) about once a
 second: `POST /thermal` on the server while idle, inside the voice socket's `sensor` frame (`grid`) during a chat. The server
 keeps only the latest frame in memory (`server/app/thermal.py`). The web reads it through its family-only route

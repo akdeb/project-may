@@ -142,6 +142,7 @@ export default function FamilyPage({demo=false,initialView="home"}: {demo?:boole
             </a>)}</div></section>
           <section className="garden-panel home-postbox"><GardenArt name="letter"/><div><h2>Family postbox</h2>
             <p>{messages.length?String(messages[0].detail.message):`A home for your notes and ${name}’s hellos.`}</p></div><a href={postboxHref} className="icon-link" aria-label="Open family postbox"><GardenIcon name="arrow"/></a></section>
+          {family && !demo && <ThermalView name={name}/>}
         </div>
         <aside className="garden-side"><ReadingCard day={data} demo={demo}/>
           <section className="garden-panel postcard-card"><GardenArt name="day"/><h2>Her day</h2><p>{moments[0] || "A little postcard from Sprout, in its own words."}</p>
@@ -159,8 +160,7 @@ export default function FamilyPage({demo=false,initialView="home"}: {demo?:boole
       {view==="day" && <div className="garden-columns"><div className="garden-primary"><section className="day-letter"><GardenArt name="day"/><h2>Sprout’s postcard</h2>
         <p aria-live="polite">{insight || data?.summary?.message || "Ask Sprout what the latest clues from the windowsill might mean for the plant."}</p>
         <button className="garden-btn" onClick={ask} disabled={reading||!data}><GardenIcon name="spark" size={18}/>{reading?"Writing…":"Ask Sprout"}</button>{provider && <small className="source-name">{provider}</small>}</section>
-        {family && <section className="garden-panel"><h2>Little moments</h2>{moments.length?<ul className="moment-list">{moments.map(m=><li key={m}><GardenIcon name="heart" size={16}/>{m}</li>)}</ul>:<p>The next shared moment will find a home here.</p>}</section>}
-        {family && !demo && <ThermalView name={name}/>}</div><ReadingCard day={data} demo={demo}/></div>}
+        {family && <section className="garden-panel"><h2>Little moments</h2>{moments.length?<ul className="moment-list">{moments.map(m=><li key={m}><GardenIcon name="heart" size={16}/>{m}</li>)}</ul>:<p>The next shared moment will find a home here.</p>}</section>}</div><ReadingCard day={data} demo={demo}/></div>}
       {view==="nudges" && <div className="garden-subpage"><section className="sub-banner lilac"><span className="banner-bell"><GardenIcon name="bell" size={36}/></span><div><h2>A reason to reach out</h2><p>{nudge}</p></div></section>
         <a className="garden-btn compact" href={postboxHref}><GardenIcon name="mail" size={17}/>Open postbox</a></div>}
       {family && <DeviceNudges event={events[0]} demo={demo} visible={view==="nudges"} open={openNudges}/>}

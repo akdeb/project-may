@@ -61,3 +61,31 @@ async def todays_events(device_id: str, timezone: str) -> list[dict]:
         "select": "kind,created_at,detail", "device_id": f"eq.{device_id}",
         "created_at": f"gte.{midnight.isoformat()}", "order": "created_at"})
     return r.json() if r.is_success else []
+
+
+# ---- notes: family -> Gran (supabase/migrations/*_notes.sql) ---------------------------------
+
+# "*" so a sender-name column on notes is picked up as soon as it exists (see sprout.note_line).
+_NOTE_SELECT = "*,family_member:family_members(name,relationship)"
+
+
+async def undelivered_notes(device_id: str) -> list[dict]:
+    """Notes Sprout has not read aloud yet, oldest first."""
+    r = await client().get("/notes", params={"select": _NOTE_SELECT, "device_id": f"eq.{device_id}",
+                                             "delivered_at": "is.null", "order": "created_at", "limit": "5"})
+    return r.json() if r.is_success else []
+
+
+async def recent_notes(device_id: str, limit: int = 3) -> list[dict]:
+    """The last few notes, read or not (for "read me that again")."""
+    r = await client().get("/notes", params={"select": _NOTE_SELECT, "device_id": f"eq.{device_id}",
+                                             "order": "created_at.desc", "limit": str(limit)})
+    return list(reversed(r.json())) if r.is_success else []
+
+
+async def mark_notes_delivered(ids: list[str]) -> None:
+    if not ids:
+        return
+    r = await client().patch("/notes", params={"id": f"in.({','.join(ids)})", "delivered_at": "is.null"},
+                             json={"delivered_at": datetime.now(ZoneInfo("UTC")).isoformat()})
+    r.raise_for_status()
