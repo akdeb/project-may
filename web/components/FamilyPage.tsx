@@ -1,7 +1,7 @@
 "use client";
 // The family page: today's message from Sprout, a few glanceable tiles, and the day's timeline.
 // Polls /api/today every 10 s so the demo updates live when someone waters the plant.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Today } from "@/lib/day";
 
 const POLL_MS = 10_000;
@@ -39,12 +39,23 @@ export default function FamilyPage() {
   const [writing, setWriting] = useState(false);
   const [now, setNow] = useState(0); // set on each fetch, so render stays pure
 
+  const [mode, setMode] = useState<"Activity" | "Messages" | "Stats">("Activity");
+  const [bounce, setBounce] = useState(0);
+  const previousWatering = useRef<string | undefined>(undefined);
+
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/today", { cache: "no-store" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? res.statusText);
-      setData(json);
+      const today: Today = json;
+      const watered = today.events.find(event => event.kind === "watered");
+      const last = watered ? String(watered.id) : "";
+      if (last && previousWatering.current !== undefined && last !== previousWatering.current) {
+        setBounce(count => count + 1);
+      }
+      previousWatering.current = last;
+      setData(today);
       setNow(Date.now());
       setError(null);
     } catch (e) {
@@ -75,48 +86,38 @@ export default function FamilyPage() {
     }
   }
 
-  if (!data) {
-    return (
-      <main className="mx-auto max-w-xl p-6">
-        <p className="text-lg text-stone-500">{error ? `Couldn't reach Sprout: ${error}` : "Checking on Sprout…"}</p>
-      </main>
-    );
-  }
-
-  const { device, latest, counts, events, summary } = data;
-  const tz = device.timezone;
-  const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
-  const online = device.last_seen_at && now - new Date(device.last_seen_at).getTime() < 5 * 60_000;
+  const { device, latest, events = [], summary, counts } = data ?? {};
+  const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: device?.timezone, hour: "2-digit", minute: "2-digit" });
+  const online = device?.last_seen_at && now - new Date(device.last_seen_at).getTime() < 5 * 60_000;
+  const messages = events.filter(event => event.kind === "family_message");
+  const visibleEvents = mode === "Messages" ? messages : events;
+  const thirsty = latest?.moisture != null && latest.moisture < 30;
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-6 p-5 pb-16">
-      <header className="flex items-center justify-between pt-4">
-        <div>
-          <p className="text-sm uppercase tracking-wide text-stone-500">{device.owner_name}&apos;s windowsill</p>
-          <h1 className="text-3xl font-semibold text-stone-900">🌱 {device.plant_name}</h1>
-        </div>
-        <span className={`rounded-full px-3 py-1 text-sm ${online ? "bg-green-100 text-green-800" : "bg-stone-200 text-stone-600"}`}>
-          {online ? "online" : `seen ${ago(device.last_seen_at, now)}`}
-        </span>
+    <main className="mx-auto w-full max-w-4xl px-5 pt-6 pb-16 text-[#263e35]">
+      <header className="mb-5 flex items-center justify-between border-b border-[#d6d9c8] pb-4">
+        <span className="text-3xl font-black tracking-tighter">May<span className="text-[#c96c46]">.</span></span>
+        <span className="text-sm font-semibold">{online ? "● Plant online" : device ? `Last seen: ${ago(device.last_seen_at, now)}` : "Family windowsill"}</span>
       </header>
-
-      <section className="rounded-3xl bg-green-50 p-6 shadow-sm ring-1 ring-green-100">
-        <p className="text-xl leading-relaxed text-stone-800">
-          {summary?.message ?? `No update yet today. Tap below and ${device.plant_name} will tell you how the day's going.`}
-        </p>
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <span className="text-sm text-stone-500">{summary ? `written ${ago(summary.created_at, now)}` : ""}</span>
-          <button
-            onClick={askSprout}
-            disabled={writing}
-            className="rounded-full bg-green-700 px-5 py-2 text-white transition hover:bg-green-800 disabled:opacity-60"
-          >
-            {writing ? "Asking…" : summary ? "Refresh update" : "Ask Sprout"}
-          </button>
+      <section className="may-window">
+        <div>
+          <p className="mb-2 text-sm font-semibold text-[#e4edce]">{device ? `${device.owner_name}’s windowsill` : "Family windowsill"}</p>
+          <h1 className="mb-4 text-5xl font-black tracking-tighter sm:text-7xl">{device?.plant_name ?? "Sprout"}</h1>
+          <p className="max-w-lg leading-relaxed">{summary?.message ?? (data ? "Ask Sprout how the day is going." : error ? "Waiting for the plant’s connection." : "Checking on Sprout…")}</p>
+          {data && <button className="may-ask" onClick={askSprout} disabled={writing}>{writing ? "Asking…" : summary ? "Refresh update" : "Ask Sprout"}</button>}
+          {summary && <small className="mt-2 block">Updated {ago(summary.created_at, now)}</small>}
         </div>
+        <div className="may-scene" aria-hidden="true"><div key={bounce} className={bounce ? "may-plant perk" : "may-plant"}>
+          <div className={thirsty ? "may-stem droop" : "may-stem"}><i/><i/></div><div className="may-pot"><i/><i/></div>
+        </div></div>
       </section>
-
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {error && <div role="status" className="my-4 rounded-xl bg-[#ffe4d5] p-4">Couldn’t update Sprout. <button className="font-bold underline" onClick={load}>Try again</button></div>}
+      <nav aria-label="Family dashboard modes" className="my-6 grid grid-cols-3 gap-2">
+        {(["Activity", "Messages", "Stats"] as const).map(name => <button key={name} aria-pressed={mode === name} onClick={() => setMode(name)} className="may-mode" data-mode={name}>{name}{name === "Messages" && messages.length > 0 ? ` (${messages.length})` : ""}</button>)}
+      </nav>
+      <h2 className="mb-3 text-2xl font-bold tracking-tight">{mode === "Activity" ? "Today on the windowsill" : mode === "Messages" ? "Messages for the family" : "Today’s stats"}</h2>
+      {!data ? <p>Readings and updates will appear when the plant connects.</p> : mode === "Stats" && counts ? (
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Tile label="Watered" value={String(counts.watered)} hint="today" />
         <Tile label="Visits" value={String(counts.visits)} hint="today" />
         <Tile label="Chats" value={String(counts.chats)} hint="today" />
@@ -132,27 +133,16 @@ export default function FamilyPage() {
         />
       </section>
 
-      <section>
-        <h2 className="mb-3 text-lg font-semibold text-stone-800">Today</h2>
-        {events.length === 0 ? (
-          <p className="text-stone-500">Nothing yet today.</p>
-        ) : (
-          <ol className="flex flex-col gap-2">
-            {events.map((e) => (
-              <li key={e.id} className="flex items-start gap-3 rounded-2xl bg-white p-3 ring-1 ring-stone-100">
-                <span className="text-xl" aria-hidden>{EVENT_ICON[e.kind] ?? "•"}</span>
-                <span className="flex-1 text-stone-800">{(EVENT_LABEL[e.kind] ?? (() => e.kind))(e.detail ?? {})}</span>
-                <time className="text-sm tabular-nums text-stone-500">{time(e.created_at)}</time>
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
-
-      <footer className="text-center text-xs text-stone-400">
-        Sprout shares what it notices around the plant. It is not a medical or emergency device.
-        {error && <span className="block text-red-500">Last refresh failed: {error}</span>}
-      </footer>
+      ) : visibleEvents.length ? (
+        <ol className="grid gap-2">
+          {visibleEvents.map(event => <li key={event.id} className="flex items-start gap-3 rounded-2xl border border-[#dadccf] bg-[#fffef8] p-4">
+            <span aria-hidden>{EVENT_ICON[event.kind] ?? "•"}</span>
+            <span className="min-w-0 flex-1 wrap-break-word">{(EVENT_LABEL[event.kind] ?? (() => event.kind))(event.detail ?? {})}</span>
+            <time className="text-sm tabular-nums">{time(event.created_at)}</time>
+          </li>)}
+        </ol>
+      ) : <p>{mode === "Messages" ? "No family messages yet today." : "Nothing on the timeline yet today."}</p>}
+      <footer className="mt-8 text-sm text-stone-600">Sprout shares what it notices around the plant. It is not a medical or emergency device.</footer>
     </main>
   );
 }
