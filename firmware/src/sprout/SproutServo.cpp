@@ -59,16 +59,13 @@ void task(void *) {
     if (a < 0) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
     pending = -1;
     Serial.printf("[Sprout] leaves: %s\n", ANIMS[a].name);
+    // Jump to each pose and hold it, exactly like the bench test that moved the servo (30 <-> 150 jumps).
+    // No easing: tiny 10 ms steps are each too small for a servo on 3V3 to start moving.
     for (int k = 0; k < ANIMS[a].n && pending < 0; k++) {
-      float from = offset, to = ANIMS[a].keys[k].deg;
-      uint32_t ms = max<uint32_t>(ANIMS[a].keys[k].ms, 20), t0 = millis();
-      for (uint32_t t; (t = millis() - t0) < ms && pending < 0;) {
-        float x = float(t) / ms;
-        offset = from + (to - from) * x * x * (3 - 2 * x); // ease in/out
-        drive(offset);
-        vTaskDelay(pdMS_TO_TICKS(10));
-      }
-      if (pending < 0) { offset = to; drive(offset); }
+      offset = ANIMS[a].keys[k].deg;
+      drive(offset);
+      uint32_t ms = max<uint32_t>(ANIMS[a].keys[k].ms, 400), t0 = millis(); // give it time to get there
+      while (millis() - t0 < ms && pending < 0) vTaskDelay(pdMS_TO_TICKS(10));
     }
   }
 }

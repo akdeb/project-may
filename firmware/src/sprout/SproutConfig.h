@@ -8,11 +8,11 @@
 // Headers: H1-H6 = GPIO3/4/5/7/8/9 (signal, 3V3, GND). H8 = GPIO40/41/42 + expander pins.
 // Set a pin to -1 to say "not fitted": that sensor is skipped and reads as missing.
 //
-// Current build:  servos IO3 + IO4 | HC-SR04 trig IO5, echo IO7 | AMG8833 thermal IO8/IO9 | OLED on I2C
+// Current build:  servo IO3 | DHT22 IO4 | HC-SR04 trig IO5, echo IO7 | AMG8833 thermal IO8/IO9 | OLED on I2C
 constexpr int PIN_SERVO   = 3;   // leaf servo 1 (header 3V3, as on the robot)
-constexpr int PIN_SERVO2  = 4;   // leaf servo 2. -1 if only one servo is fitted
+constexpr int PIN_SERVO2  = -1;  // second servo: not fitted (one servo, on IO3)
 constexpr int SERVO2_DIR  = 1;   // -1 to mirror servo 2 (e.g. arms facing each other)
-constexpr int PIN_DHT     = -1;  // DHT22: not fitted now (IO4 went to servo 2)
+constexpr int PIN_DHT     = 4;   // DHT22 data
 constexpr int PIN_US_TRIG = 5;   // HC-SR04 trigger
 constexpr int PIN_US_ECHO = 7;   // HC-SR04 echo: 5 V! divider (ECHO-1k-IO7-2k-GND) or the 3V3 HC-SR04P
 constexpr int PIN_THERMAL_A = 8; // AMG8833 on its own I2C bus (Wire1), as in the robot build.
