@@ -14,7 +14,7 @@ start the soil a bit dry (below 30%), and have a cup of water and an ice pack (o
 Record a backup video of the full run once it works.
 
 **Pitch line:** "My gran lives alone 9,000 km away. Sprout gives her something to care for, and gives us a way to
-know she's okay, without a single camera."
+know she's up and about, without a single camera."
 
 **Track:** Care.
 

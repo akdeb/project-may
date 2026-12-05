@@ -16,7 +16,7 @@ create extension if not exists pgcrypto;
 
 create table public.devices (
     id                   uuid primary key default gen_random_uuid(),
-    device_key           text not null unique default encode(gen_random_bytes(16), 'hex'),
+    device_key           text not null unique default encode(extensions.gen_random_bytes(16), 'hex'),
     plant_name           text not null default 'Sprout',
     owner_name           text not null default 'Gran',   -- who Sprout lives with
     family_name          text,                            -- who reads the family page
