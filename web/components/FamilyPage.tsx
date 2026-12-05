@@ -2,6 +2,7 @@
 // The family page: today's message from Sprout, a few glanceable tiles, and the day's timeline.
 // Polls /api/today every 10 s so the demo updates live when someone waters the plant.
 import { useCallback, useEffect, useRef, useState } from "react";
+import GrannyDashboard from "./GrannyDashboard";
 import MoodActivity from "./MoodActivity";
 import type { Today } from "@/lib/day";
 
@@ -34,7 +35,10 @@ function ago(iso: string | null | undefined, now: number) {
   return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
 }
 
-export default function FamilyPage() {
+export default function FamilyPage({demo = false}: {demo?:boolean}) {
+  return demo ? <GrannyDashboard/> : <LivePage/>;
+}
+function LivePage() {
   const [data, setData] = useState<Today | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
