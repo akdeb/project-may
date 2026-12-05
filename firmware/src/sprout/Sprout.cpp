@@ -31,7 +31,6 @@ void onEvent(const SproutEvent &e) {
   // The body reacts on its own, chat or not (the voice server may add moves of its own).
   if (!strcmp(e.kind, "watered")) { faceShow("love", 5000); leaves::play("perk"); }
   if (!strcmp(e.kind, "overwatered")) { faceShow("shocked", 4000); leaves::play("shiver"); }
-  if (!strcmp(e.kind, "visit")) leaves::play("wave");
   if (!strcmp(e.kind, "cold")) leaves::play("shiver");
   if (!strcmp(e.kind, "thirsty") || !strcmp(e.kind, "quiet")) leaves::play("droop");
 }

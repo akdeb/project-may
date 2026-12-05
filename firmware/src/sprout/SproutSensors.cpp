@@ -51,15 +51,40 @@ bool readDht(float &temp, float &hum) {
 }
 
 // HC-SR04: 10 us trigger, echo high time = round trip. 25 ms timeout ~ 4 m.
-float readUltrasonicCm() {
-  if (PIN_US_TRIG < 0 || PIN_US_ECHO < 0) return NAN;
-  digitalWrite(PIN_US_TRIG, LOW);
+int usTrig = PIN_US_TRIG, usEcho = PIN_US_ECHO; // swapped at boot if the wires are the other way round
+
+float pingCm(int trig, int echo) {
+  pinMode(trig, OUTPUT);
+  pinMode(echo, INPUT);
+  digitalWrite(trig, LOW);
   delayMicroseconds(2);
-  digitalWrite(PIN_US_TRIG, HIGH);
+  digitalWrite(trig, HIGH);
   delayMicroseconds(10);
-  digitalWrite(PIN_US_TRIG, LOW);
-  unsigned long us = pulseIn(PIN_US_ECHO, HIGH, 25000);
+  digitalWrite(trig, LOW);
+  unsigned long us = pulseIn(echo, HIGH, 25000);
   return us ? us / 58.0f : NAN;
+}
+
+float readUltrasonicCm() {
+  if (usTrig < 0 || usEcho < 0) return NAN;
+  return pingCm(usTrig, usEcho);
+}
+
+// Boot check: which way round answers? No echo either way = no 5 V on the module (headers are 3V3 only).
+void probeUltrasonic() {
+  if (PIN_US_TRIG < 0 || PIN_US_ECHO < 0) return;
+  int ok = 0, swapped = 0;
+  for (int i = 0; i < 5; i++) {
+    if (!isnan(pingCm(PIN_US_TRIG, PIN_US_ECHO))) ok++;
+    delay(30);
+    if (!isnan(pingCm(PIN_US_ECHO, PIN_US_TRIG))) swapped++;
+    delay(30);
+  }
+  if (swapped > ok) { usTrig = PIN_US_ECHO; usEcho = PIN_US_TRIG; }
+  Serial.printf("[Sprout] ultrasonic: %d/5 echoes as wired (trig IO%d, echo IO%d), %d/5 swapped -> %s\n", ok,
+                PIN_US_TRIG, PIN_US_ECHO, swapped,
+                ok || swapped ? (swapped > ok ? "using swapped pins" : "OK")
+                              : "NO ECHO: give the HC-SR04 5 V (the headers only have 3V3) or use an HC-SR04P");
 }
 } // namespace
 
@@ -70,8 +95,7 @@ void begin() {
   if (PIN_SOIL >= 0) analogSetPinAttenuation(PIN_SOIL, ADC_11db);
   if (PIN_LDR >= 0) analogSetPinAttenuation(PIN_LDR, ADC_11db);
   if (PIN_PIR >= 0) pinMode(PIN_PIR, INPUT);
-  if (PIN_US_TRIG >= 0) pinMode(PIN_US_TRIG, OUTPUT);
-  if (PIN_US_ECHO >= 0) pinMode(PIN_US_ECHO, INPUT);
+  probeUltrasonic();
   if (PIN_DHT >= 0) pinMode(PIN_DHT, INPUT_PULLUP);
   thermalOk = thermal::begin();
   Serial.printf("[Sprout] sensors: soil=%d dht=%d pir=%d us=%d/%d ldr=%d\n", PIN_SOIL, PIN_DHT, PIN_PIR,

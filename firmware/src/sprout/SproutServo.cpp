@@ -3,6 +3,8 @@
 #include "SproutConfig.h"
 #include <Arduino.h>
 #include <driver/ledc.h>
+#include <soc/gpio_periph.h>
+#include <soc/io_mux_reg.h>
 
 // Straight on ESP-IDF's LEDC driver (50 Hz, 14-bit), as in the robot build: the Arduino servo
 // wrappers misbehaved next to the audio libraries there.
@@ -87,8 +89,15 @@ void begin() {
   if (e == ESP_OK) e = ledc_channel_config(&cc);
   Serial.printf("[Sprout] leaf servo on IO%d: %s\n", PIN_SERVO, esp_err_to_name(e));
   drive(SERVO_REST_DEG);
+  // Self-check: read our own pin back while the PWM runs. 90 deg = 1.5 ms of every 20 ms = ~7.5% high.
+  PIN_INPUT_ENABLE(GPIO_PIN_MUX_REG[PIN_SERVO]); // read the pin while LEDC drives it
+  delay(60);
+  int high = 0;
+  const int N = 4000;
+  for (int i = 0; i < N; i++) { high += digitalRead(PIN_SERVO); delayMicroseconds(10); }
+  Serial.printf("[Sprout] servo signal on IO%d: %.1f%% high (want ~7.5%%): %s\n", PIN_SERVO, 100.0f * high / N,
+                high > N / 50 && high < N / 5 ? "PWM OK, so if it doesn't move it's the servo's power" : "NO PWM on the pin");
   xTaskCreatePinnedToCore(task, "Sprout Leaves", 3072, nullptr, 2, nullptr, 0);
-  play("wave"); // hello on boot: the servo works
 }
 
 bool play(const char *name) {

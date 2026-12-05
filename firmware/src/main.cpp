@@ -8,6 +8,7 @@
 #include "CodecBoard.h"
 #include "sprout/Sprout.h"
 #include "sprout/SproutFace.h"
+#include "sprout/SproutServo.h"
 #ifdef SPROUT
 #include "sprout/secrets.h"
 #endif
@@ -240,6 +241,7 @@ void inputTask(void *parameter) {
 #ifdef SPROUT
     // Sprout never deep-sleeps: tap = chat (or interrupt), hold / double tap = hang up.
     case InputGesture::Event::ShortPress:
+      leaves::play("wave"); // the button always waves, right away
       if (sproutVoiceActive()) requestSpeechInterrupt();
       else sproutStartVoice("button");
       break;
