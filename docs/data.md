@@ -1,7 +1,7 @@
 # Data: what's in Supabase and how to read it
 
 For the family page (`web/`). The schema lives in `supabase/migrations/` (`20261205000000_sprout_schema.sql`,
-then `20261205150000_profiles_family_members.sql`, then `20261205160000_notes.sql`); this file explains it. If the two disagree, the migration is right: tell the backend owner.
+then `20261205150000_profiles_family_members.sql`, then `20261205160000_notes.sql`, then `20261205170000_family_telegram.sql`); this file explains it. If the two disagree, the migration is right: tell the backend owner.
 
 - **Project:** Supabase cloud `plant-companion`, `https://ozljellkhsvtzgrhopyi.supabase.co` (eu-west-1)
 - **Seed device:** id `00000000-0000-0000-0000-000000000001`, device key **`dev-sprout-key`**, owner "Gran",
@@ -149,6 +149,7 @@ A device may have no profile yet (`maybeSingle()` returns `null`), so fall back 
 | `name`         | text         | e.g. "Mosa"                                                 |
 | `relationship` | text, null   | e.g. "grandson"                                             |
 | `access_token` | text, unique | 32 hex chars, random by default. The secret in `/f/<token>` |
+| `telegram_chat_id` | bigint, unique, null | their Telegram chat, set by `/start <access_token>` in the bot ([Telegram](#telegram)) |
 | `created_at`   | timestamptz  |                                                             |
 
 See [Family links](#family-links) below.
@@ -363,6 +364,28 @@ update notes set delivered_at = now() where id in ('…') and delivered_at is nu
 ```
 
 Reset the demo note so Sprout reads it again: `update notes set delivered_at = null where body like 'Mosa says%';`
+
+## Telegram
+
+Family can also message Gran from Telegram. Their texts land in `notes`, so the server reads them aloud exactly like notes from the page.
+
+- **Function:** `supabase/functions/telegram-webhook/` (Edge Function), `https://ozljellkhsvtzgrhopyi.supabase.co/functions/v1/telegram-webhook`.
+  Deployed with `--no-verify-jwt` (also pinned in `config.toml`): Telegram can't send a JWT. Instead, every request must carry
+  `X-Telegram-Bot-Api-Secret-Token`, or it gets a 401.
+- **Linking:** in the bot, send `/start <access_token>` (the same 32-hex code as the family link). That sets
+  `family_members.telegram_chat_id`. One chat links to one family member; linking with another code moves it. Deep link:
+  `https://t.me/<bot username>?start=<access_token>` does the same in one tap.
+- **Messages:** any text from a linked private chat becomes a note (`device_id` and `family_member_id` from the linked member, trimmed to 280 characters).
+  The bot replies "Sprout will read this to <name> at the next chat 🌱". Unlinked chats are told to send `/start <your family code>`.
+  Groups, edits, commands and non-text messages never become notes.
+- **Secrets** (`supabase secrets set`, never in git): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`.
+  `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided to the function automatically.
+- **Redeploy:** `supabase functions deploy telegram-webhook --no-verify-jwt`.
+- **Register the webhook again** after rotating either secret (keep the token out of your shell history):
+  `curl -sS "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" -d url=https://ozljellkhsvtzgrhopyi.supabase.co/functions/v1/telegram-webhook -d secret_token=$TELEGRAM_WEBHOOK_SECRET -d 'allowed_updates=["message"]'`.
+  Check it with `getWebhookInfo`.
+- **Unlink someone:** `update family_members set telegram_chat_id = null where name = 'Mosa';`
+- **Logs:** Supabase dashboard → Edge Functions → telegram-webhook → Logs. Errors are logged, and Telegram still gets a 200 so it doesn't retry and duplicate a note.
 
 ## Faking the plant
 
