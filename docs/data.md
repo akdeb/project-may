@@ -12,7 +12,7 @@ then `20261205150000_profiles_family_members.sql`); this file explains it. If th
 | Key          | Where                                                             | Can do                                                                                |
 | ------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | anon         | the board (`firmware/src/sprout/secrets.h`)                       | Only call `rpc/sprout_ingest`. Reading a table returns `[]` (`profiles`, `family_members`: 401), writing one returns 401. |
-| service role | `web` route handlers and `web/lib/` **only**, plus `voice-server` | Everything. Bypasses RLS.                                                             |
+| service role | `web` route handlers and `web/lib/` **only**, plus `server` | Everything. Bypasses RLS.                                                             |
 
 The service-role key must never reach the browser. Read it as `process.env.SUPABASE_SERVICE_ROLE_KEY` in server code
 (`web/lib/supabase.ts` already does). Never name it `NEXT_PUBLIC_…`, and never import `lib/supabase.ts` from a
@@ -33,7 +33,7 @@ RLS is on for every table, with no policies. All times are `timestamptz` (UTC); 
 | `family_name`                                                                                                                          | text, null        | who reads the family page                                               |
 | `timezone`                                                                                                                             | text              | default `Europe/London`; use it for "today" and for showing times       |
 | `language`                                                                                                                             | text              | default `English`                                                       |
-| `provider`, `stt_provider`, `llm_provider`, `llm_model`, `tts_provider`, `voice`, `volume`, `character_prompt`, `first_message_prompt` |                   | voice settings, used by `voice-server` only                             |
+| `provider`, `stt_provider`, `llm_provider`, `llm_model`, `tts_provider`, `voice`, `volume`, `character_prompt`, `first_message_prompt` |                   | voice settings, used by `server` only                             |
 | `last_seen_at`                                                                                                                         | timestamptz, null | updated on every ingest and every voice connection: use it for "online" |
 | `created_at`                                                                                                                           | timestamptz       |                                                                         |
 
@@ -90,7 +90,7 @@ Any sensor that isn't fitted or failed to read comes through as `null`. Always h
 { "id": 8, "created_at": "2026-12-05T14:08:15Z", "kind": "watered", "detail": { "from": 22, "to": 58 } }
 ```
 
-### `conversations`: what was said (written by voice-server, used as its memory)
+### `conversations`: what was said (written by server, used as its memory)
 
 `id`, `device_id`, `created_at`, `role` (`user` | `assistant`), `content` (text). The family page doesn't need it.
 
@@ -165,8 +165,8 @@ See [Family links](#family-links) below.
 | `hot`            | `{"temp_c": 28.6}`                                                    | firmware     | above 28 °C for `TEMP_HOLD_MS`                                 |
 | `quiet`          | `{"hours": 4}` (int)                                                  | firmware     | nobody seen for 4 h in daylight                                |
 | `boot`           | `{}`                                                                  | firmware     | board powered on                                               |
-| `chat`           | `{}`                                                                  | voice-server | a voice chat started                                           |
-| `family_message` | `{"message": "Gran says hi and asks if you are coming on Sunday."}`   | voice-server | Gran asked Sprout to pass a message on                         |
+| `chat`           | `{}`                                                                  | server | a voice chat started                                           |
+| `family_message` | `{"message": "Gran says hi and asks if you are coming on Sunday."}`   | server | Gran asked Sprout to pass a message on                         |
 
 Seed rows for `visit` have `detail: {}`, so treat every `detail` field as optional.
 To add a new kind, follow "Contracts" in `AGENTS.md`: firmware, family page and voice server change together.
@@ -282,7 +282,7 @@ curl -X POST "https://ozljellkhsvtzgrhopyi.supabase.co/rest/v1/rpc/sprout_ingest
   comment says "PIR"; the firmware is what counts.
 - **Thresholds live in three places** and must be changed together:
     1. `firmware/src/sprout/SproutConfig.h`: `DRY_PCT 30`, `WET_PCT 75`, `COLD_C 16`, `HOT_C 28` (these decide the events)
-    2. `voice-server` env: `SPROUT_DRY_PCT`, `SPROUT_WET_PCT`, `SPROUT_COLD_C`, `SPROUT_HOT_C` (the face and speech during a chat)
+    2. `server` env: `SPROUT_DRY_PCT`, `SPROUT_WET_PCT`, `SPROUT_COLD_C`, `SPROUT_HOT_C` (the face and speech during a chat)
     3. `web/components/FamilyPage.tsx`: `30` and `75` hard-coded in the soil tile and the drooping stem
 - **Readings arrive once a minute,** but events are sent as they happen. The page polls every 10 s, so a watering shows up
   within about 10 s, while the soil tile can lag by up to a minute.
