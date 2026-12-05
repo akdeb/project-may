@@ -1,29 +1,13 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Nunito } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
+const nunito = Nunito({variable:"--font-garden", subsets:["latin"], display:"swap"});
 export const metadata: Metadata = {
-  title: "GoGo Grandma · Sprout’s windowsill",
-  description: "How the day is going on the windowsill",
+  title: "GoGo Granny · The windowsill",
+  description: "Send a note to Gran, share a little ritual, and see the windowsill through Sprout’s eyes.",
+  icons: {icon:"/sprout-mark.svg"},
 };
-
-export default function RootLayout({ children }: LayoutProps<"/">) {
-  return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
-    </html>
-  );
+export default function RootLayout({children}: LayoutProps<"/">) {
+  return <html lang="en" className={nunito.variable}><body>{children}</body></html>;
 }

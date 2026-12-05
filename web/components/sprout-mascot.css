@@ -1,0 +1,59 @@
+.sprout-character {
+  width: 100%; height: 100%; aspect-ratio: 1;
+  min-width: 0; position: relative; isolation: isolate; pointer-events: none;
+}
+.sprout-character-shadow {
+  position: absolute; left: 23%; bottom: 2%; width: 54%; height: 9%;
+  border-radius: 50%; background: radial-gradient(ellipse, #31593136, #45643012 60%, transparent 73%);
+}
+.sprout-character-art, .sprout-character-canvas { position: absolute; inset: 0; }
+.sprout-character-canvas canvas { width: 100%; height: 100%; display: block; }
+.sprout-character-art { width: 100%; height: 100%; transform-origin: center 92%; animation: sprout-character-sway 4s ease-in-out infinite; }
+.sprout-character-blade {
+  position: absolute; width: 13%; bottom: 35%; margin-left: -6.5%;
+  background: linear-gradient(88deg, var(--base) 0 47%, var(--tip) 50% 100%);
+  clip-path: polygon(46% 0, 51% 0, 72% 12%, 90% 31%, 99% 53%, 95% 73%, 76% 95%, 61% 100%, 26% 98%, 6% 68%, 2% 49%, 10% 31%, 27% 12%);
+  transform-origin: 50% 98%; transform: rotate(var(--lean));
+}
+.sprout-character-ceramic {
+  position: absolute; left: 27.5%; bottom: 6%; width: 45%; height: 33%;
+  background: repeating-linear-gradient(90deg, transparent 0 5%, #bd6e431f 6%, transparent 9%), linear-gradient(104deg, #ffc187, #ed9e65 62%, #cd784a);
+  border-radius: 8% 8% 21% 21% / 10% 10% 23% 23%;
+  box-shadow: inset 0 -5px #c5744c;
+}
+.sprout-character-rim {
+  position: absolute; left: 25.5%; bottom: 32%; width: 49%; height: 8%;
+  background: linear-gradient(100deg,#ffd19a,#f6ad74 75%,#e79562);
+  border-radius: 36% 36% 20% 20% / 28% 28% 50% 50%; box-shadow: 0 2px 0 #c5784b;
+}
+.sprout-character-face {
+  position: absolute; left: 31%; bottom: 11.5%; width: 38%; height: 18%;
+}
+.sprout-character-eye {
+  position: absolute; left: 19%; top: 1%; width: 23%; height: 60%; background: #fff9dd; border-radius: 50%;
+  animation: sprout-character-blink 4.8s ease-in-out infinite;
+}
+.sprout-character-eye:nth-child(2) { left: 58%; }
+.sprout-character-eye::before { content: ""; position: absolute; inset: 14% 12% 13% 30%; border-radius: 50%; background: #243e36; }
+.sprout-character-eye::after { content: ""; position: absolute; width: 17%; height: 14%; top: 25%; left: 44%; background: white; border-radius: 50%; }
+.sprout-character-face::before, .sprout-character-face::after {
+  content: ""; position: absolute; left: 3%; top: 52%; width: 14%; height: 16%; border-radius: 50%; background: #e6816b;
+}
+.sprout-character-face::after { left: 83%; }
+.sprout-character-smile { position: absolute; width: 20%; height: 19%; left: 40%; top: 63%; background: #5b382c; border-radius: 12% 12% 52% 52% / 15% 15% 90% 90%; }
+.sprout-character[data-routine="Wind down"] .sprout-character-art::before {
+  content: ""; position: absolute; left: 23%; width: 54%; bottom: 3%; height: 7%;
+  border: 2px solid #8cdbf0; border-radius: 50%;
+}
+.sprout-character[data-routine="Morning"] .sprout-character-art::before,
+.sprout-character[data-routine="Productivity"] .sprout-character-art::before {
+  content: ""; position: absolute; top: 38%; left: 14%; width: 7%; height: 10%;
+  clip-path: polygon(50% 0, 63% 38%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 38%);
+  background: #ffca3d;
+}
+.sprout-character[data-routine="Productivity"] .sprout-character-art::before { background: #ad7ee0; }
+@keyframes sprout-character-sway { 0%, 100% {transform: rotate(-.8deg);} 50% {transform: rotate(.8deg) scaleY(1.013);} }
+@keyframes sprout-character-blink { 0%, 92%, 98%, 100% {transform: scaleY(1);} 95% {transform: scaleY(.1);} }
+@media (prefers-reduced-motion: reduce) {
+  .sprout-character-art, .sprout-character-eye { animation: none; }
+}
