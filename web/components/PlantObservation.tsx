@@ -5,9 +5,7 @@ import type { Today } from "@/lib/day";
 
 type Line = { message: string; source: string; measuredAt: string; fresh: boolean };
 
-export default function PlantHome({ day, demo, name, checkIn }: {
-  day: Today | null; demo: boolean; name: string; checkIn: () => void;
-}) {
+export default function PlantObservation({day, demo}: {day:Today|null; demo:boolean}) {
   const r = day?.latest;
   const measuredAt = r?.created_at;
   const fresh = demo || !!day?.readingFresh;
@@ -36,17 +34,10 @@ export default function PlantHome({ day, demo, name, checkIn }: {
   const timestamp = r && day && new Intl.DateTimeFormat("en-GB", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", timeZone:day.device.timezone }).format(new Date(r.created_at));
   const sampleLine = r?.temp_c != null && r.temp_c < 16 ? "It feels a little chilly by my leaves today." : soil === "Soil dry" ? "My soil feels dry. Could you check my pot?" : "My windowsill feels cosy today.";
   const fallback = !day ? "Opening the windowsill…" : !hasReading ? "I’m waiting for a reading from my windowsill." : fresh ? "Here’s the latest from my windowsill." : "These were the last readings from my windowsill.";
-  return <section className="plant-home">
-    <h1><span className="granny-avatar" aria-hidden="true" style={day?.profile?.photo_url?.startsWith("https://") ? {backgroundImage:`url(${JSON.stringify(day.profile.photo_url)})`} : undefined}>{!day?.profile?.photo_url?.startsWith("https://") && "👵🏻"}</span>{name}’s plant</h1>
-    <Image className="plant-portrait" src="/granny-plant.webp" width={900} height={900} priority alt="Sprout, a smiling terracotta pot with bright green leaves"/>
-    {hasReading && <div className="plant-readings">
-      {soil && <span><i aria-hidden>💧</i>{soil}</span>}
-      {r?.temp_c != null && <span><i aria-hidden>🌡️</i>{Number(r.temp_c.toFixed(1))}°C</span>}
-      {!soil && r?.humidity != null && <span><i aria-hidden>💧</i>{Math.round(r.humidity)}% humidity</span>}
-      {!soil && r?.temp_c == null && r?.humidity == null && r?.light != null && <span>Light {Math.round(r.light)}%</span>}
-    </div>}
-    <p className="plant-caption" aria-live="polite">{demo ? sampleLine : observation?.message || fallback}</p>
-    <small className="plant-credit">{demo ? "Demo readings" : [observation?.source, timestamp && (fresh ? `Read at ${timestamp}` : `Last reading · ${timestamp}`)].filter(Boolean).join(" · ")}</small>
-    <button className="plant-check" onClick={checkIn}>Check in with {name}</button>
-  </section>;
+  return <div className="garden-observation">
+    <Image src="/granny-plant.webp" width={48} height={48} alt="" />
+    <div><p aria-live="polite">{demo ? sampleLine : observation?.message || fallback}</p>
+      <small>{demo ? "Demo reading" : [observation?.source, timestamp].filter(Boolean).join(" · ")}</small>
+    </div>
+  </div>;
 }
