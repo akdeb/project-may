@@ -145,3 +145,5 @@
 .garden-observation p{font-size:13px;line-height:1.4;color:#4f634f}
 .garden-observation small{font-size:11px;font-weight:750;color:#64745e}
 .readings .sun{color:#956322;background:#faf0c9}
+.garden-app .garden-panel>.note-box{margin-top:12px;padding:0;border:0;box-shadow:none}
+.garden-app .postbox-invitation{width:100%;padding:11px 14px;background:#fbfcf8;border:2px solid var(--edge);border-radius:12px;font:inherit}
