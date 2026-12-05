@@ -53,7 +53,8 @@ void uploadTask(void *) {
     SproutEvent e;
     while (nPending < 8 && xQueueReceive(eventQ, &e, 0) == pdTRUE) pending[nPending++] = e;
 
-    bool readingDue = millis() - lastReading >= READING_INTERVAL_MS;
+    // While talking, readings can wait (30 s): every upload is a TLS handshake competing with the voice.
+    bool readingDue = millis() - lastReading >= (sproutVoiceActive() ? 30000u : READING_INTERVAL_MS);
     if (!nPending && !readingDue) continue;
     if (WiFi.status() != WL_CONNECTED) continue; // keep the events until we're back online
 
@@ -107,7 +108,12 @@ void thermalTask(void *) {
   uint32_t fails = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(THERMAL_FEED_MS));
-    if (WiFi.status() != WL_CONNECTED || sproutVoiceActive() || !thermal::latestGrid(g)) continue;
+    if (sproutVoiceActive()) {
+      // A chat needs the memory: drop our TLS connection now (the grid rides in the voice socket meanwhile).
+      if (http.connected() || tls.connected()) { http.end(); tls.stop(); }
+      continue;
+    }
+    if (WiFi.status() != WL_CONNECTED || !thermal::latestGrid(g)) continue;
     String body = "{\"grid\":[";
     for (int i = 0; i < 64; i++) { if (i) body += ','; body += g[i]; }
     body += "]}";

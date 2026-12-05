@@ -54,6 +54,7 @@ class Chat:
         self.user_text = ""
         self.agent_text = ""
         self.out_lock = asyncio.Lock()
+        self.last_board_msg = 0.0  # monotonic time of the last frame from the board (its heartbeat)
 
     # ---- to the board -------------------------------------------------------------------
     async def send_device(self, msg: str, extra: dict | None = None) -> None:
@@ -78,9 +79,11 @@ class Chat:
                 await self.ws.send_bytes(packet)
         await self.send_device("RESPONSE.COMPLETE")
         if self.sprout.note_ids_spoken and self.reply_sent_s > 1.5:
-            # The reply that carried the notes has been spoken in full: now they count as read.
+            # The reply that carried the notes has been sent in full. They count as read only once the board
+            # proves it is still there after playing it (see mark_notes).
             ids, self.sprout.note_ids_spoken = self.sprout.note_ids_spoken, []
-            asyncio.create_task(self.mark_notes(ids))
+            still_playing = max(0.0, self.reply_sent_s - (time.monotonic() - self.reply_started))
+            asyncio.create_task(self.mark_notes(ids, still_playing))
         self.reply_started, self.reply_sent_s = 0.0, 0.0
         self.created_sent = self.responding = False
         self.last_activity = time.time()
@@ -181,7 +184,23 @@ class Chat:
                     else:
                         self.responding = False
 
-    async def mark_notes(self, ids: list[str]) -> None:
+    async def mark_notes(self, ids: list[str], still_playing: float) -> None:
+        # The board plays what we sent up to ~1 s behind us. Wait for playback to end, then for a heartbeat
+        # (its 1 Hz sensor frame) that arrives after that. No heartbeat = it dropped or crashed mid-note:
+        # leave the notes unread so they are read again next time.
+        await asyncio.sleep(still_playing + 1.0)
+        played_at = time.monotonic()
+        for _ in range(60):
+            if self.last_board_msg > played_at:
+                break
+            if self.closed:
+                break
+            await asyncio.sleep(0.1)
+        if self.last_board_msg <= played_at:
+            log.warning("board went quiet while %d note(s) were being read: leaving them unread", len(ids))
+            for i in ids:
+                self.sprout.note_ids_seen.discard(i)
+            return
         try:
             await db.mark_notes_delivered(ids)
             log.info("marked %d note(s) as read", len(ids))
@@ -198,6 +217,7 @@ class Chat:
             msg = await self.ws.receive()
             if msg.get("type") == "websocket.disconnect":
                 return
+            self.last_board_msg = time.monotonic()
             if msg.get("bytes") is not None:
                 pcm = msg["bytes"]
                 await self.session.send_realtime_input(audio=types.Blob(data=pcm, mime_type="audio/pcm;rate=16000"))

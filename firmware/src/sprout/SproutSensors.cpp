@@ -142,8 +142,9 @@ SproutReading read() {
 
   if (now - lastLog >= 3000) {
     lastLog = now;
-    Serial.printf("[Sprout] soil raw=%d moisture=%.0f%% d0_wet=%d | temp=%.1fC hum=%.0f%% | warm_body=%d (hottest %.1fC, look %+.1f) present=%d\n",
-                  r.soil_raw, r.moisture, r.soil_wet, r.temp_c, r.humidity, r.warm_body, r.hottest_c, r.look, r.presence);
+    Serial.printf("[Sprout] soil raw=%d moisture=%.0f%% d0_wet=%d | temp=%.1fC hum=%.0f%% | warm_body=%d (hottest %.1fC, look %+.1f) present=%d | heap %u (low %u)\n",
+                  r.soil_raw, r.moisture, r.soil_wet, r.temp_c, r.humidity, r.warm_body, r.hottest_c, r.look, r.presence,
+                  unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)), unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)));
   }
   return r;
 }
