@@ -70,11 +70,11 @@ export default function FamilyPage({demo=false}: {demo?:boolean}) {
       {!messageEvents.length && (demo || data?.family || !data) && <p>{data?"No new hellos yet.":"Opening the windowsill…"}</p>}</section>}
     {tab==="Her day" && <section className="gg-content"><h2>Her day</h2>
       <p className="postcard-text">{insight || data?.summary?.message || (moments[0] ?? "Sprout has a place for today’s little moments.")}</p>
-      <button className="gg-primary" onClick={ask} disabled={reading||!data||(!demo&&!data.family)}>{reading?"Writing…":"Ask Sprout"}</button>
+      <button className="gg-primary" onClick={ask} disabled={reading||!data}>{reading?"Writing…":"Ask Sprout"}</button>
       {provider && <small className="post-source">{provider}</small>}
       {moments.length>0 && <ul className="moments">{moments.map(m=><li key={m}>{m}</li>)}</ul>}</section>}
     {tab==="GoGo mood" && <MoodActivity dry={dry} cold={cold} eventId={events[0]?.id ?? 0}><p>{cold?"A chilly windowsill today.":"Share a moment with Sprout."}</p></MoodActivity>}
-    {tab==="Nudges" && <section className="gg-content"><h2>Nudges</h2><p className="postcard-text">{!data?"Waiting for a little news from Sprout.":quiet?`It’s been quiet on the windowsill. Maybe give ${name} a call?`:cold?`It felt chilly by the window. A good reason to call and say hello to ${name}.`:`A little hello could make ${name}’s day.`}</p></section>}
+    {tab==="Nudges" && <section className="gg-content"><h2>Nudges</h2><p className="postcard-text">{!data?"Waiting for a little news from Sprout.":!data.family&&!demo?"Send a little hello through your family link.":quiet?`It’s been quiet on the windowsill. Maybe give ${name} a call?`:cold?`It felt chilly by the window. A good reason to call and say hello to ${name}.`:`A little hello could make ${name}’s day.`}</p></section>}
     {demo && <details className="gg-demo"><summary>Try a demo moment</summary><div className="gg-actions">{(["Walk up","Water plant","Cool room","Warm room","Daily chat","Send hello"] as Gesture[]).map(g=><button key={g} onClick={()=>{setSample(d=>move(d,g));setInsight("");if(g==="Send hello")select("Messages");}}>{g}</button>)}</div></details>}
     <footer>Sprout is a companion. It cannot detect falls, illness or emergencies.</footer>
   </main>;
