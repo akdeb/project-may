@@ -51,7 +51,7 @@ void drive(float deg) {
   ledc_update_duty(LEDC_LOW_SPEED_MODE, CHANNEL);
 }
 
-void relax() { // stop pulsing: no buzzing or twitching while still
+[[maybe_unused]] void relax() { // stop pulsing (unused: the servo holds its position, as on the robot)
   ledc_set_duty(LEDC_LOW_SPEED_MODE, CHANNEL, 0);
   ledc_update_duty(LEDC_LOW_SPEED_MODE, CHANNEL);
 }
@@ -73,9 +73,14 @@ void task(void *) {
         vTaskDelay(pdMS_TO_TICKS(10));
       }
       if (pending < 0) { pos = to; drive(pos); }
+      if (k == 0) { // is the signal really on the pin, mid-move? (logged, ~20 ms)
+        int high = 0;
+        for (int i = 0; i < 2000; i++) { high += digitalRead(PIN_SERVO); delayMicroseconds(10); }
+        Serial.printf("[Sprout] leaves: %s at %.0f deg, IO%d signal %.1f%% high (5-12%% = PWM present)\n",
+                      ANIMS[a].name, pos, PIN_SERVO, 100.0f * high / 2000);
+      }
     }
-    vTaskDelay(pdMS_TO_TICKS(300));
-    if (pending < 0) relax();
+    // Keep holding the position (pulses never stop), like the robot build: no relax() between moves.
   }
 }
 } // namespace
