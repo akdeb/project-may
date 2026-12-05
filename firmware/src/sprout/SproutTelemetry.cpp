@@ -1,0 +1,116 @@
+#ifdef SPROUT
+#include "SproutTelemetry.h"
+#include "SproutConfig.h"
+#include "secrets.h"
+#include <HTTPClient.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+
+namespace {
+QueueHandle_t eventQ;
+SemaphoreHandle_t latestMutex;
+SproutReading latest;
+bool haveLatest = false;
+
+// JSON number or null
+void num(String &s, const char *key, float v, bool comma = true) {
+  s += '"';
+  s += key;
+  s += "\":";
+  s += isnan(v) ? String("null") : String(v, 1);
+  if (comma) s += ',';
+}
+
+bool post(const String &body) {
+  const String url = String(SUPABASE_URL) + "/rest/v1/rpc/sprout_ingest";
+  HTTPClient http;
+  WiFiClientSecure tls;
+  WiFiClient plain;
+  if (url.startsWith("https://")) {
+    tls.setInsecure(); // hackathon: skip CA pinning. Pin Supabase's CA before shipping.
+    http.begin(tls, url);
+  } else {
+    http.begin(plain, url);
+  }
+  http.setTimeout(8000);
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("apikey", SUPABASE_ANON_KEY);
+  http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+  int code = http.POST(body);
+  if (code != 200) Serial.printf("[Sprout] ingest HTTP %d: %s\n", code, http.getString().c_str());
+  http.end();
+  return code == 200;
+}
+
+void uploadTask(void *) {
+  uint32_t lastReading = 0;
+  SproutEvent pending[8];
+  int nPending = 0;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(500));
+    SproutEvent e;
+    while (nPending < 8 && xQueueReceive(eventQ, &e, 0) == pdTRUE) pending[nPending++] = e;
+
+    bool readingDue = millis() - lastReading >= READING_INTERVAL_MS;
+    if (!nPending && !readingDue) continue;
+    if (WiFi.status() != WL_CONNECTED) continue; // keep the events until we're back online
+
+    String body = "{\"p_device_key\":\"" SPROUT_DEVICE_KEY "\",\"p_reading\":";
+    xSemaphoreTake(latestMutex, portMAX_DELAY);
+    SproutReading r = latest;
+    bool have = haveLatest;
+    xSemaphoreGive(latestMutex);
+    if (readingDue && have) {
+      body += '{';
+      num(body, "moisture", r.moisture);
+      num(body, "temp_c", r.temp_c);
+      num(body, "humidity", r.humidity);
+      num(body, "distance_cm", r.distance_cm);
+      num(body, "light", r.light);
+      body += "\"presence\":";
+      body += r.presence ? "true" : "false";
+      body += '}';
+    } else {
+      body += "null";
+    }
+    body += ",\"p_events\":[";
+    for (int i = 0; i < nPending; i++) {
+      if (i) body += ',';
+      body += "{\"kind\":\"";
+      body += pending[i].kind;
+      body += "\",\"detail\":";
+      body += pending[i].detail;
+      body += '}';
+    }
+    body += "]}";
+
+    if (post(body)) {
+      nPending = 0;
+      if (readingDue) lastReading = millis();
+    } else {
+      vTaskDelay(pdMS_TO_TICKS(5000)); // back off, retry with the same events
+    }
+  }
+}
+} // namespace
+
+namespace telemetry {
+
+void begin() {
+  eventQ = xQueueCreate(16, sizeof(SproutEvent));
+  latestMutex = xSemaphoreCreateMutex();
+  // Core 0 with the network stack, low priority: uploads can wait, audio can't.
+  xTaskCreatePinnedToCore(uploadTask, "Sprout Upload", 8192, nullptr, 1, nullptr, 0);
+}
+
+void queueEvent(const SproutEvent &e) { xQueueSend(eventQ, &e, 0); }
+
+void setLatest(const SproutReading &r) {
+  xSemaphoreTake(latestMutex, portMAX_DELAY);
+  latest = r;
+  haveLatest = true;
+  xSemaphoreGive(latestMutex);
+}
+
+} // namespace telemetry
+#endif
