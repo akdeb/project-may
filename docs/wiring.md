@@ -1,17 +1,20 @@
 # Wiring
 
-The board is an elato-voice-cam v1 (ESP32-S3). It already has the mics, speaker, RGB LED and a button on GPIO6.
-Pins are set in `firmware/src/sprout/SproutConfig.h`. Set any pin to `-1` if that part isn't fitted.
+The board is an elato-voice-cam v1 (ESP32-S3, 8 MB PSRAM). It already has the mics, speaker, RGB LED and a button on GPIO6.
+Pins are set in `firmware/src/sprout/SproutConfig.h`.
+
+Headers H1–H6 each give one GPIO plus 3V3 and GND (GPIO3, 4, 5, 7, 8, 9). H8 gives GPIO40/41/42 plus the I/O expander's pins.
+**No header has 5 V:** power the servo and the HC-SR04 from a separate 5 V supply, with the grounds joined.
 
 | Part | Board pin | Notes |
 |---|---|---|
-| OLED SSD1306 128x64 (I2C, 0x3C) | SDA 11, SCL 10 | Uses the board's I2C connector, shared with the audio codecs. 3V3. |
-| Soil moisture probe (analog out) | GPIO4 | Capacitive v1.2 or a resistive module. 3V3. Calibrate (see firmware/README). |
-| DHT22 temp + humidity | GPIO5 | 10k pull-up from data to 3V3 (most breakout boards already have one). DHT11 also works: change `SPROUT_DHT_TYPE`. |
-| PIR HC-SR501 | GPIO7 | Powered from 5 V; the output is 3V3-safe. Turn the delay pot fully anticlockwise. |
-| Ultrasonic HC-SR04 | TRIG GPIO8, ECHO GPIO9 | **ECHO is 5 V**: use a 1k/2k divider or the 3V3 HC-SR04P. |
-| LDR light sensor (optional) | GPIO1 | LDR from 3V3 to GPIO1, 10k from GPIO1 to GND. |
-| Leaf servo (stretch goal) | GPIO3 | Not written yet. Power it from 5 V, not 3V3, with a shared ground. |
+| Leaf servo | H1: GPIO3 | 5 V from a separate supply. Waves on boot, which shows it works. |
+| DHT22 temp + humidity | H2: GPIO4 | 3V3. 10k pull-up DATA→3V3 (often already on the breakout). |
+| HC-SR04 ultrasonic | TRIG GPIO5 (H3), ECHO GPIO7 (H4) | 5 V power. **ECHO is 5 V**: ECHO→1k→GPIO7, GPIO7→2k→GND. Or the 3.3 V HC-SR04P. |
+| AMG8833 thermal camera | H5/H6: GPIO8 / GPIO9 | Own I2C bus (Wire1), same as the robot build. Either wire order works. 3V3. |
+| OLED SSD1306 128x64 | I2C connector: SDA 11 / SCL 10 | Shared with the audio codecs. 3V3. |
+| Spare | H8: GPIO40/41/42 | Digital only. |
 
-Don't use these pins: 6 (button), 10-16 (I2C/I2S), 17/18, 38/39/47 (LED), 19/20 (USB).
-Only ADC1 pins (GPIO1-10) give analog readings while WiFi is on.
+Not fitted: soil probe, PIR, light sensor (all `-1`). A soil probe needs an analog pin (GPIO1–10, ADC1 only).
+
+Don't use: 6 (button), 10–16 (I2C/I2S), 35–37 (PSRAM), 38/39/47 (LED), 19/20 (USB).

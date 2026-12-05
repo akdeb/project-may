@@ -1,4 +1,0 @@
-.env
-node_modules/
-debug_audio_*.pcm
-*.log

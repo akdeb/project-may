@@ -5,16 +5,21 @@
 
 // ---------------- pins (elato-voice-v1 board) ----------------
 // Taken by the board: I2S 12-16, I2C 10/11 (codecs + OLED), RGB LED 38/39/47, button 6.
+// Headers: H1-H6 = GPIO3/4/5/7/8/9 (signal, 3V3, GND). H8 = GPIO40/41/42 + expander pins.
 // Set a pin to -1 to say "not fitted": that sensor is skipped and reads as missing.
-constexpr int PIN_SOIL   = 4;   // capacitive/resistive soil probe, analog out (ADC1)
-constexpr int PIN_DHT    = 5;   // DHT22 (or DHT11) data, 10k pull-up to 3V3
-constexpr int PIN_PIR    = 7;   // HC-SR501 PIR out (3V3 logic)
-constexpr int PIN_US_TRIG = 8;  // HC-SR04 trigger
-constexpr int PIN_US_ECHO = 9;  // HC-SR04 echo: 5 V! use a divider (1k/2k) or an HC-SR04P (3V3 version)
-constexpr int PIN_LDR    = 1;   // optional light sensor (LDR + 10k divider), ADC1. -1 if not fitted
-constexpr int PIN_SERVO  = -1;  // leaf servo, not written yet ("only if ahead"): GPIO3 is free for it
+//
+// Current build:  servo IO3 | DHT22 IO4 | HC-SR04 trig IO5, echo IO7 | AMG8833 thermal IO8/IO9 | OLED on I2C
+constexpr int PIN_SERVO   = 3;   // leaf servo, 5 V from a separate supply, grounds joined
+constexpr int PIN_DHT     = 4;   // DHT22 data, 10k pull-up to 3V3 (often on the breakout)
+constexpr int PIN_US_TRIG = 5;   // HC-SR04 trigger
+constexpr int PIN_US_ECHO = 7;   // HC-SR04 echo: 5 V! divider (ECHO-1k-IO7-2k-GND) or the 3V3 HC-SR04P
+constexpr int PIN_THERMAL_A = 8; // AMG8833 on its own I2C bus (Wire1), as in the robot build.
+constexpr int PIN_THERMAL_B = 9; //   SDA/SCL order doesn't matter: both are tried.
+constexpr int PIN_SOIL    = -1;  // soil probe (analog, ADC1 only): not fitted in this build
+constexpr int PIN_PIR     = -1;  // PIR: not fitted (the thermal camera does presence)
+constexpr int PIN_LDR     = -1;  // light sensor: not fitted
 
-#define SPROUT_DHT_TYPE DHT22   // DHT11 if that's what's in the kit
+constexpr int DHT_MODEL = 22;   // 22 for DHT22/AM2302, 11 for DHT11
 
 // ---------------- calibration ----------------
 // Soil: raw 12-bit ADC at the two ends. Read them from the "[Sprout] soil raw=" log:
@@ -34,6 +39,12 @@ constexpr float COLD_C = 16;           // the room is chilly (for her too)
 constexpr float HOT_C = 28;
 constexpr uint32_t TEMP_HOLD_MS = 2 * 60 * 1000;  // must stay cold/hot this long before it counts
 constexpr float NEAR_CM = 120;         // ultrasonic: someone is standing at the windowsill
+constexpr float THERMAL_WARM_C = 1.5;  // a pixel this much warmer than the room counts as a person
+constexpr float THERMAL_LOOK_SIGN = 1; // eyes look away from people instead of at them? flip to -1
+constexpr bool THERMAL_LOOK_ROWS = true; // eyes follow up/down instead of left/right? set false
+
+// Leaf servo (degrees the servo sees). REST is where the leaves sit normally.
+constexpr float SERVO_REST_DEG = 90, SERVO_MIN_DEG = 20, SERVO_MAX_DEG = 160;
 constexpr uint32_t AWAY_BEFORE_VISIT_MS = 60 * 1000;      // absent this long, then present = a new visit
 constexpr uint32_t QUIET_AFTER_MS = 4ul * 60 * 60 * 1000; // no presence for 4 h (while light) = "quiet" event
 

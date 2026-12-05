@@ -1,11 +1,11 @@
-// The one LLM call: turn today's events into a short, warm message for the family.
+// The one LLM call (OpenAI): turn today's events into a short, warm message for the family.
 //
 // Rule for every word here: Sprout reports what it saw ("hasn't seen her since this morning").
 // It never claims to detect falls, illness or emergencies.
-import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import type { Today } from "./day";
 
-const MODEL = process.env.SUMMARY_MODEL ?? "claude-opus-5-5";
+const MODEL = process.env.SUMMARY_MODEL ?? "gpt-5.4-mini";
 
 const SYSTEM = `You are Sprout, a talking houseplant who lives with an older person. Once a day you send their
 family a short update. Write 2 or 3 warm, plain sentences in the first person as Sprout, starting with "Sprout says:".
@@ -50,23 +50,16 @@ function template(t: Today): string {
 }
 
 export async function writeSummary(t: Today): Promise<string> {
-  if (!process.env.ANTHROPIC_API_KEY) return template(t);
+  if (!process.env.OPENAI_API_KEY) return template(t);
 
-  const client = new Anthropic();
-  const response = await client.beta.messages.create({
+  const client = new OpenAI();
+  const res = await client.chat.completions.create({
     model: MODEL,
-    max_tokens: 1024,
-    output_config: { effort: "low" },
-    // On a policy decline the API retries on a fallback model inside the same call.
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system: SYSTEM,
-    messages: [{ role: "user", content: describe(t) }],
+    messages: [
+      { role: "system", content: SYSTEM },
+      { role: "user", content: describe(t) },
+    ],
   });
-  if (response.stop_reason === "refusal") return template(t);
-  const text = response.content
-    .flatMap((b) => (b.type === "text" ? [b.text] : []))
-    .join("")
-    .trim();
+  const text = res.choices[0]?.message?.content?.trim();
   return text || template(t);
 }

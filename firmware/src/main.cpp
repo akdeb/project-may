@@ -8,6 +8,9 @@
 #include "CodecBoard.h"
 #include "sprout/Sprout.h"
 #include "sprout/SproutFace.h"
+#ifdef SPROUT
+#include "sprout/secrets.h"
+#endif
 #include <driver/touch_sensor.h>
 #include <driver/rtc_io.h>
 #include <algorithm>
@@ -180,6 +183,22 @@ void getAuthTokenFromNVS() {
 }
 
 void setupWiFi() {
+#ifdef SPROUT
+  // Network from secrets.h (like the robot's wifi_home.h): saved before the WiFi task loads the list.
+  // Any old copy is dropped first, so it never piles up. Networks added from the SPROUT page are kept too.
+  { // what can the board see? (it's 2.4 GHz only: a 5/6 GHz-only network never shows up here)
+    WiFi.mode(WIFI_STA);
+    int n = WiFi.scanNetworks();
+    Serial.printf("[Sprout] %d WiFi networks in range:\n", n);
+    for (int i = 0; i < n; i++) Serial.printf("[Sprout]   '%s' ch%d %ddBm\n", WiFi.SSID(i).c_str(), WiFi.channel(i), WiFi.RSSI(i));
+    WiFi.scanDelete();
+  }
+  if (strlen(SPROUT_WIFI_SSID)) {
+    WifiManager.loadFromNVS();
+    WifiManager.delWifi(String(SPROUT_WIFI_SSID));
+    WifiManager.addWifi(SPROUT_WIFI_SSID, SPROUT_WIFI_PASS, true);
+  }
+#endif
   WifiManager.startBackgroundTask(
 #ifdef SPROUT
       "SPROUT"); // the setup hotspot's name

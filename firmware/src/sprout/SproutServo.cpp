@@ -1,0 +1,102 @@
+#ifdef SPROUT
+#include "SproutServo.h"
+#include "SproutConfig.h"
+#include <Arduino.h>
+#include <driver/ledc.h>
+
+// Straight on ESP-IDF's LEDC driver (50 Hz, 14-bit), as in the robot build: the Arduino servo
+// wrappers misbehaved next to the audio libraries there.
+// Timer 0 / channel 0. NOT 7: the RGB LED code (LEDHandler.cpp) uses analogWrite(), which hands out
+// channels from the top (7, 6, 5 on timers 3 and 2) and re-configures them on every write.
+namespace {
+constexpr ledc_timer_t TIMER = LEDC_TIMER_0;
+constexpr ledc_channel_t CHANNEL = LEDC_CHANNEL_0;
+constexpr int BITS = 14, HZ = 50, US_MIN = 500, US_MAX = 2500;
+
+struct Key { int16_t deg; uint16_t ms; }; // go to deg (offset from rest) over ms
+struct Anim { const char *name; const Key *keys; uint8_t n; };
+
+const Key WAVE[] = {{35, 250}, {-35, 350}, {35, 350}, {-35, 350}, {0, 250}};
+const Key PERK[] = {{45, 400}, {38, 150}, {45, 150}, {0, 900}};
+const Key DROOP[] = {{-45, 1200}, {-45, 1500}, {0, 900}};
+const Key DANCE[] = {{30, 200}, {-30, 200}, {30, 200}, {-30, 200}, {50, 250}, {-50, 300}, {0, 250}};
+const Key NOD[] = {{20, 200}, {0, 200}, {20, 200}, {0, 200}};
+const Key SHIVER[] = {{6, 60}, {-6, 60}, {6, 60}, {-6, 60}, {6, 60}, {-6, 60}, {6, 60}, {-6, 60}, {0, 80}};
+const Key REST[] = {{0, 400}};
+#define A(n, k) {n, k, uint8_t(sizeof k / sizeof *k)}
+const Anim ANIMS[] = {A("wave", WAVE), A("perk", PERK), A("droop", DROOP), A("dance", DANCE),
+                      A("nod", NOD), A("shiver", SHIVER), A("rest", REST)};
+
+volatile int pending = -1; // index into ANIMS, set by play()
+float pos = SERVO_REST_DEG;
+
+void drive(float deg) {
+  deg = constrain(deg, SERVO_MIN_DEG, SERVO_MAX_DEG);
+  float us = US_MIN + (US_MAX - US_MIN) * deg / 180.0f;
+  uint32_t duty = uint32_t(us * ((1 << BITS) - 1) / (1000000.0f / HZ) + 0.5f);
+  ledc_set_duty(LEDC_LOW_SPEED_MODE, CHANNEL, duty);
+  ledc_update_duty(LEDC_LOW_SPEED_MODE, CHANNEL);
+}
+
+void relax() { // stop pulsing: no buzzing or twitching while still
+  ledc_set_duty(LEDC_LOW_SPEED_MODE, CHANNEL, 0);
+  ledc_update_duty(LEDC_LOW_SPEED_MODE, CHANNEL);
+}
+
+void task(void *) {
+  for (;;) {
+    int a = pending;
+    if (a < 0) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+    pending = -1;
+    Serial.printf("[Sprout] leaves: %s\n", ANIMS[a].name);
+    for (int k = 0; k < ANIMS[a].n && pending < 0; k++) {
+      float from = pos, to = SERVO_REST_DEG + ANIMS[a].keys[k].deg;
+      uint32_t ms = max<uint32_t>(ANIMS[a].keys[k].ms, 20), t0 = millis();
+      for (uint32_t t; (t = millis() - t0) < ms && pending < 0;) {
+        float x = float(t) / ms;
+        float e = x * x * (3 - 2 * x); // ease in/out
+        pos = from + (to - from) * e;
+        drive(pos);
+        vTaskDelay(pdMS_TO_TICKS(10));
+      }
+      if (pending < 0) { pos = to; drive(pos); }
+    }
+    vTaskDelay(pdMS_TO_TICKS(300));
+    if (pending < 0) relax();
+  }
+}
+} // namespace
+
+namespace leaves {
+
+void begin() {
+  if (PIN_SERVO < 0) return;
+  ledc_timer_config_t tc = {};
+  tc.speed_mode = LEDC_LOW_SPEED_MODE;
+  tc.duty_resolution = ledc_timer_bit_t(BITS);
+  tc.timer_num = TIMER;
+  tc.freq_hz = HZ;
+  tc.clk_cfg = LEDC_USE_APB_CLK;
+  esp_err_t e = ledc_timer_config(&tc);
+  ledc_channel_config_t cc = {};
+  cc.gpio_num = PIN_SERVO;
+  cc.speed_mode = LEDC_LOW_SPEED_MODE;
+  cc.channel = CHANNEL;
+  cc.timer_sel = TIMER;
+  cc.duty = 0;
+  if (e == ESP_OK) e = ledc_channel_config(&cc);
+  Serial.printf("[Sprout] leaf servo on IO%d: %s\n", PIN_SERVO, esp_err_to_name(e));
+  drive(SERVO_REST_DEG);
+  xTaskCreatePinnedToCore(task, "Sprout Leaves", 3072, nullptr, 2, nullptr, 0);
+  play("wave"); // hello on boot: the servo works
+}
+
+bool play(const char *name) {
+  if (PIN_SERVO < 0 || !name) return false;
+  for (int i = 0; i < int(sizeof ANIMS / sizeof *ANIMS); i++)
+    if (!strcmp(name, ANIMS[i].name)) { pending = i; return true; }
+  return false;
+}
+
+} // namespace leaves
+#endif

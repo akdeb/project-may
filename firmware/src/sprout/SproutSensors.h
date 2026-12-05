@@ -11,7 +11,10 @@ struct SproutReading {
   float humidity = NAN;
   float distance_cm = NAN;  // ultrasonic, nearest object
   bool pir = false;         // PIR motion
-  bool presence = false;    // pir || distance < NEAR_CM
+  bool warm_body = false;   // thermal camera sees a person
+  float look = 0;           // thermal: -1 (left) .. 1 (right), where the person is
+  float hottest_c = NAN;    // thermal: warmest pixel
+  bool presence = false;    // pir || warm_body || distance < NEAR_CM
   float light = NAN;        // 0 (dark) .. 100 (bright)
 };
 

@@ -1,16 +1,53 @@
 #ifdef SPROUT
 #include "SproutSensors.h"
 #include "SproutConfig.h"
-#include <DHT.h>
+#include "SproutThermal.h"
 
 namespace {
-DHT *dht = nullptr;
 float soilEma = -1, lightEma = -1;
 float lastTemp = NAN, lastHum = NAN;
 uint32_t lastDht = 0, lastLog = 0;
+bool thermalOk = false;
 
 float mapPct(float raw, float lo, float hi) {
   return constrain((raw - lo) * 100.0f / (hi - lo), 0.0f, 100.0f);
+}
+
+// DHT22/DHT11, read by hand with interrupts left ON. (The Adafruit library switches interrupts off for
+// ~5 ms per read: on core 0 next to WiFi/TLS that tripped the interrupt watchdog and rebooted the board
+// mid-chat.) If an interrupt disturbs the timing, the checksum fails and the last good value is kept.
+int32_t waitLevel(int level, uint32_t timeout_us) {
+  uint32_t t0 = micros();
+  while (digitalRead(PIN_DHT) != level)
+    if (micros() - t0 > timeout_us) return -1;
+  return int32_t(micros() - t0);
+}
+
+bool readDht(float &temp, float &hum) {
+  uint8_t d[5] = {0};
+  pinMode(PIN_DHT, OUTPUT);
+  digitalWrite(PIN_DHT, LOW);
+  vTaskDelay(pdMS_TO_TICKS(DHT_MODEL == 11 ? 20 : 2)); // start signal
+  digitalWrite(PIN_DHT, HIGH);
+  delayMicroseconds(30);
+  pinMode(PIN_DHT, INPUT_PULLUP);
+  // sensor answers: ~80 us low, ~80 us high, then 40 bits
+  if (waitLevel(LOW, 120) < 0 || waitLevel(HIGH, 120) < 0 || waitLevel(LOW, 120) < 0) return false;
+  for (int i = 0; i < 40; i++) {
+    if (waitLevel(HIGH, 100) < 0) return false;    // 50 us low before each bit
+    int32_t high = waitLevel(LOW, 120);            // ~27 us = 0, ~70 us = 1
+    if (high < 0) return false;
+    d[i / 8] = (d[i / 8] << 1) | (high > 45 ? 1 : 0);
+  }
+  if (uint8_t(d[0] + d[1] + d[2] + d[3]) != d[4]) return false;
+  if (DHT_MODEL == 11) {
+    hum = d[0];
+    temp = d[2] + d[3] / 10.0f;
+  } else {
+    hum = ((d[0] << 8) | d[1]) / 10.0f;
+    temp = (((d[2] & 0x7f) << 8) | d[3]) / 10.0f * ((d[2] & 0x80) ? -1 : 1);
+  }
+  return hum >= 0 && hum <= 100 && temp > -40 && temp < 80;
 }
 
 // HC-SR04: 10 us trigger, echo high time = round trip. 25 ms timeout ~ 4 m.
@@ -35,10 +72,8 @@ void begin() {
   if (PIN_PIR >= 0) pinMode(PIN_PIR, INPUT);
   if (PIN_US_TRIG >= 0) pinMode(PIN_US_TRIG, OUTPUT);
   if (PIN_US_ECHO >= 0) pinMode(PIN_US_ECHO, INPUT);
-  if (PIN_DHT >= 0) {
-    dht = new DHT(PIN_DHT, SPROUT_DHT_TYPE);
-    dht->begin();
-  }
+  if (PIN_DHT >= 0) pinMode(PIN_DHT, INPUT_PULLUP);
+  thermalOk = thermal::begin();
   Serial.printf("[Sprout] sensors: soil=%d dht=%d pir=%d us=%d/%d ldr=%d\n", PIN_SOIL, PIN_DHT, PIN_PIR,
                 PIN_US_TRIG, PIN_US_ECHO, PIN_LDR);
 }
@@ -55,18 +90,23 @@ SproutReading read() {
     r.moisture = mapPct(soilEma, SOIL_DRY_RAW, SOIL_WET_RAW);
   }
 
-  if (dht && now - lastDht >= 2000) { // DHT22 can't be read faster than every 2 s
+  if (PIN_DHT >= 0 && now - lastDht >= 2000) { // DHT22 can't be read faster than every 2 s
     lastDht = now;
-    float t = dht->readTemperature(), h = dht->readHumidity();
-    if (!isnan(t)) lastTemp = t;
-    if (!isnan(h)) lastHum = h;
+    float t, h;
+    if (readDht(t, h)) { lastTemp = t; lastHum = h; }
   }
   r.temp_c = lastTemp;
   r.humidity = lastHum;
 
   r.distance_cm = readUltrasonicCm();
   r.pir = PIN_PIR >= 0 && digitalRead(PIN_PIR) == HIGH;
-  r.presence = r.pir || (!isnan(r.distance_cm) && r.distance_cm < NEAR_CM);
+  if (thermalOk) {
+    thermal::Frame f = thermal::read();
+    r.warm_body = f.person;
+    r.look = f.look;
+    r.hottest_c = f.hottest_c;
+  }
+  r.presence = r.pir || r.warm_body || (!isnan(r.distance_cm) && r.distance_cm < NEAR_CM);
 
   if (PIN_LDR >= 0) {
     int raw = analogRead(PIN_LDR);
@@ -76,8 +116,8 @@ SproutReading read() {
 
   if (now - lastLog >= 3000) {
     lastLog = now;
-    Serial.printf("[Sprout] soil raw=%d moisture=%.0f%% temp=%.1fC hum=%.0f%% dist=%.0fcm pir=%d light=%.0f%%\n",
-                  r.soil_raw, r.moisture, r.temp_c, r.humidity, r.distance_cm, r.pir, r.light);
+    Serial.printf("[Sprout] temp=%.1fC hum=%.0f%% dist=%.0fcm warm_body=%d (hottest %.1fC, look %+.1f) present=%d soil raw=%d\n",
+                  r.temp_c, r.humidity, r.distance_cm, r.warm_body, r.hottest_c, r.look, r.presence, r.soil_raw);
   }
   return r;
 }

@@ -1,15 +1,21 @@
 # Demo (90 seconds)
 
-**Before going on stage:** run `voice-server` with a working key, check that the family page is open on a phone,
-start the soil a bit dry (below 30%), and have a cup of water and an ice pack (or a cold can) ready.
+**Before going on stage:**
 
-1. **Walk up.** The PIR or ultrasonic sees you, and Sprout greets you by name.
-2. **Dry soil.** Sprout says "I'm getting thirsty…". Pour the water: the face changes to love and Sprout says "Ahh, much better!"
-   (firmware `watered` event → voice-server reaction).
-3. **Cold.** Hold the DHT22 against the ice pack and Sprout says "It's chilly in here, shall I remind you about the heating?"
-   (the `cold` event needs `TEMP_HOLD_MS`; drop it to 10 s in `SproutConfig.h` for the demo).
-4. **Message.** "Can you tell my grandson I said hi?" Sprout says "Of course!", and the message shows on the family page.
-5. **Phone.** Show the family page and tap **Ask Sprout**: "Sprout says: Gran watered me at 9, we chatted twice, and the room's a cosy 20°C."
+- Check `https://sprout-server-production-e797753c.up.railway.app/health` shows `ok`.
+- Make sure the board is on a 2.4 GHz network (the serial log shows `[WSc] Connected` during a chat).
+- Open the family page on a phone.
+- Have an ice pack or a cold can ready.
+- For a reliable step 4, drop `TEMP_HOLD_MS` to 10 s in `SproutConfig.h`.
+
+1. **Walk up.** The thermal camera sees you. Sprout's eyes follow you, its leaves wave, and it greets you by name.
+2. **Chat.** "How's your day been, Sprout?" Sprout answers out loud and asks about yours. Captions show on the OLED.
+3. **Ask for a move.** "Can you do a little dance?" The leaves dance while Sprout answers
+   (NeuDecide hears it in about 40 ms; OpenAI is the backup).
+4. **Cold.** Hold the DHT22 against the ice pack. The leaves shiver and Sprout says "It's chilly in here, shall I remind you
+   about the heating?" (the firmware's `cold` event triggers both).
+5. **Message.** "Can you tell my grandson I said hi?" Sprout says "Of course!", and the message shows on the family page.
+6. **Phone.** Show the family page: today's visits and chats, the cold alert, the message, and the daily summary.
 
 Record a backup video of the full run once it works.
 

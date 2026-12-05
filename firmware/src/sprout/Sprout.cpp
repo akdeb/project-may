@@ -4,6 +4,7 @@
 #include "SproutFace.h"
 #include "SproutMood.h"
 #include "SproutSensors.h"
+#include "SproutServo.h"
 #include "SproutTelemetry.h"
 #include "secrets.h"
 #include "Audio.h"
@@ -27,8 +28,12 @@ QueueHandle_t wsEventQ; // events to forward to the voice server during a chat
 void onEvent(const SproutEvent &e) {
   telemetry::queueEvent(e);
   if (voiceOn) xQueueSend(wsEventQ, &e, 0);
-  if (!strcmp(e.kind, "watered")) faceShow("love", 5000);
-  if (!strcmp(e.kind, "overwatered")) faceShow("shocked", 4000);
+  // The body reacts on its own, chat or not (the voice server may add moves of its own).
+  if (!strcmp(e.kind, "watered")) { faceShow("love", 5000); leaves::play("perk"); }
+  if (!strcmp(e.kind, "overwatered")) { faceShow("shocked", 4000); leaves::play("shiver"); }
+  if (!strcmp(e.kind, "visit")) leaves::play("wave");
+  if (!strcmp(e.kind, "cold")) leaves::play("shiver");
+  if (!strcmp(e.kind, "thirsty") || !strcmp(e.kind, "quiet")) leaves::play("droop");
 }
 
 void sensorTask(void *) {
@@ -71,6 +76,7 @@ void sproutSetup() {
   wsEventQ = xQueueCreate(8, sizeof(SproutEvent));
   authTokenGlobal = SPROUT_DEVICE_KEY; // the voice server looks the plant up by this key
   sensors::begin();
+  leaves::begin();
   faceSetup();
   telemetry::begin();
   SproutEvent boot{};
@@ -110,6 +116,11 @@ void sproutOnWsDisconnected() {
 
 bool sproutHandleServerMessage(const String &msg, JsonDocument &doc) {
   lastVoiceActivity = millis();
+  if (msg == "ACTION") { // {"type":"server","msg":"ACTION","name":"wave"}: from Gemini, NeuDecide or OpenAI
+    const char *name = doc["name"] | "";
+    if (!leaves::play(name)) Serial.printf("[Sprout] unknown action %s\n", name);
+    return true;
+  }
   return faceHandleServerMessage(msg, doc);
 }
 
@@ -146,6 +157,7 @@ void sproutNetworkTick() {
     addNum(d, "distance_cm", r.distance_cm);
     addNum(d, "light", r.light);
     d["presence"] = r.presence;
+    d["warm_body"] = r.warm_body;
     String out;
     serializeJson(d, out);
     webSocket.sendTXT(out);

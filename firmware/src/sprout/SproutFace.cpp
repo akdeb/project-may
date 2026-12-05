@@ -50,6 +50,7 @@ static Face holdFace = FACE_HAPPY;
 static unsigned long holdUntil = 0;
 static SproutReading reading;   // newest sensor values, for the idle panel
 static Face moodFace = FACE_HAPPY;
+float faceLook = 0; // smoothed thermal look, -1..1
 
 static Face parseFace(const char *s) {
   if (!s) return FACE_HAPPY;
@@ -113,6 +114,7 @@ void faceSetReading(const SproutReading &r, const char *mood) {
   xSemaphoreTake(stateMutex, portMAX_DELAY);
   reading = r;
   moodFace = parseFace(mood);
+  faceLook += (r.look - faceLook) * 0.3f;
   xSemaphoreGive(stateMutex);
 }
 
@@ -178,7 +180,7 @@ static void drawPotFace(Face f, float t, bool talking, bool listening, unsigned 
   oled.drawBox(11, 42, 27, 22);
   oled.setDrawColor(0);
 
-  int look = listening ? 2 : 0;
+  int look = int(faceLook * 3) + (listening ? 1 : 0); // eyes follow the warm body (thermal)
   int ex1 = CX - 7 + look, ex2 = CX + 7 + look, ey = 48;
   bool blink = (now % 3800) < 140;
 
@@ -295,7 +297,7 @@ static void drawCaption(const char *text, const char *who) {
 // Unjams the shared bus: a slave left holding SDA low after an aborted transfer is
 // clocked out with 9 SCL pulses and a STOP, then Wire is restarted. Caller holds busLock.
 static void busRecover() {
-  Serial.println("[Plant] I2C bus stuck, recovering");
+  Serial.println("[Sprout] I2C bus stuck, recovering");
   Wire.end();
   pinMode(SPROUT_OLED_SDA, INPUT_PULLUP);
   pinMode(SPROUT_OLED_SCL, OUTPUT_OPEN_DRAIN);
@@ -348,7 +350,7 @@ void faceDisplayTask(void *parameter) {
       if (Wire.endTransmission() == 0) found += String(" 0x") + String(addr, HEX);
     }
     busUnlock();
-    Serial.printf("[Plant] I2C on SDA%d/SCL%d:%s (OLED should be 0x3c)\n",
+    Serial.printf("[Sprout] I2C on SDA%d/SCL%d:%s (OLED should be 0x3c)\n",
                   SPROUT_OLED_SDA, SPROUT_OLED_SCL, found.c_str());
   }
   busLock();
@@ -357,7 +359,7 @@ void faceDisplayTask(void *parameter) {
   if (panelOk) { panel.clearDisplay(); panel.display(); }
   Wire.setTimeOut(50);  // a hiccup must not stall the audio path or shutdown for seconds
   busUnlock();
-  Serial.printf("[Plant] OLED %s\n", panelOk ? "ready" : "not found");
+  Serial.printf("[Sprout] OLED %s\n", panelOk ? "ready" : "not found");
   oled.setFontMode(1);
 
   static char text[CAPTION_MAX + 1];
@@ -407,7 +409,7 @@ void faceDisplayTask(void *parameter) {
     if (took > worst) worst = took;
     if (now - lastBeat >= 5000) {
       lastBeat = now;
-      Serial.printf("[Plant] display alive: %lu frames, slowest push %lu ms\n", frames, worst);
+      Serial.printf("[Sprout] display alive: %lu frames, slowest push %lu ms\n", frames, worst);
       worst = 0;
     }
     static unsigned long lastCheck = 0;
