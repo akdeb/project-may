@@ -1,4 +1,4 @@
-"""One voice chat with the board: Gemini Live (gemini-3.8-live) in and out, Sprout's tools, leaf moves.
+"""One voice chat with the board: Gemini Live (gemini-3.8-live) in and out, Sprout's tools, leaf moves (Gemini's do_move tool).
 
 Board protocol (ElatoAI firmware, unchanged):
   board -> server  binary: mic, 16 kHz PCM16 mono (only while it listens: the board is half duplex)
@@ -21,7 +21,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from google import genai
 from google.genai import types
 
-from . import actions, db
+from . import db
 from .audio import OpusPacketizer, boost
 from .sprout import END_SESSION_TOOL, MOVE_TOOL, TOOLS, Sprout, first_message, system_prompt
 
@@ -33,7 +33,6 @@ VOICE = os.getenv("GEMINI_VOICE", "Sadachbia")
 GAIN_DB = float(os.getenv("ESP32_AUDIO_GAIN_DB", "6"))
 LEAD_S = 0.8                 # how far ahead of real time we let speech run (the board's buffer is small)
 OUT_RATE = 24000             # Gemini speaks 24 kHz PCM16
-MAX_UTTERANCE_BYTES = 16000 * 2 * 10  # last 10 s of mic audio, for NeuDecide
 
 
 class Chat:
@@ -43,7 +42,6 @@ class Chat:
         self.opus = OpusPacketizer(OUT_RATE)
         self.session = None
         self.sprout = Sprout(device, self.send_device, self.raise_event)
-        self.use_move_tool = not actions.enabled()
         # turn state
         self.responding = False
         self.created_sent = False
@@ -55,7 +53,6 @@ class Chat:
         self.last_user_speech = 0.0
         self.user_text = ""
         self.agent_text = ""
-        self.mic = bytearray()
         self.out_lock = asyncio.Lock()
 
     # ---- to the board -------------------------------------------------------------------
@@ -105,7 +102,7 @@ class Chat:
         await self.send_text(text)
 
     def config(self) -> types.LiveConnectConfig:
-        tools = TOOLS + ([MOVE_TOOL] if self.use_move_tool else []) + [END_SESSION_TOOL]
+        tools = TOOLS + [MOVE_TOOL, END_SESSION_TOOL]
         declarations = [types.FunctionDeclaration(
             name=t["name"], description=t["description"], parameters_json_schema=t["parameters"],
             # 3.8 Live runs tools without pausing the conversation (as in elato-pyserver)
@@ -123,19 +120,6 @@ class Chat:
             output_audio_transcription=types.AudioTranscriptionConfig(),
             tools=[types.Tool(function_declarations=declarations)],
         )
-
-    # ---- leaf moves ---------------------------------------------------------------------------
-    def run_actions(self) -> None:
-        pcm, transcript = bytes(self.mic), self.user_text
-        self.mic.clear()
-        if self.use_move_tool or not transcript.strip():
-            return
-
-        async def go():
-            move = await actions.decide(pcm, transcript)
-            if move:
-                await self.send_device("ACTION", {"name": move})
-        asyncio.create_task(go())
 
     # ---- loops ----------------------------------------------------------------------------------
     async def on_tool_call(self, tool_call) -> None:
@@ -178,14 +162,11 @@ class Chat:
                     if not self.created_sent:
                         self.created_sent = self.responding = True
                         await self.send_device("RESPONSE.CREATED", {"volume_control": self.device.get("volume", 80)})
-                        self.run_actions()  # the person has finished: pick a leaf move while Gemini talks
                     await self.send_speech(m.data)
                 if sc and sc.turn_complete:
                     if sc.interaction_status == types.InteractionStatus.IN_PROGRESS:
                         continue  # extended thinking: still working on this turn
                     asyncio.create_task(self.save_turn(self.user_text, self.agent_text))
-                    if not self.created_sent and self.user_text.strip():
-                        self.run_actions()  # answered without speaking
                     self.user_text = self.agent_text = ""
                     if self.created_sent or self.end_after_turn:
                         await self.finish_reply()
@@ -204,9 +185,6 @@ class Chat:
                 return
             if msg.get("bytes") is not None:
                 pcm = msg["bytes"]
-                self.mic.extend(pcm)
-                if len(self.mic) > MAX_UTTERANCE_BYTES:
-                    del self.mic[: len(self.mic) - MAX_UTTERANCE_BYTES]
                 await self.session.send_realtime_input(audio=types.Blob(data=pcm, mime_type="audio/pcm;rate=16000"))
             elif msg.get("text") is not None:
                 with suppress(json.JSONDecodeError):
@@ -234,7 +212,7 @@ class Chat:
                               http_options=types.HttpOptions(api_version=os.getenv("GEMINI_API_VERSION", "v1beta")))
         async with client.aio.live.connect(model=MODEL, config=self.config()) as session:
             self.session = session
-            log.info("Gemini %s connected (moves via %s)", MODEL, "Gemini tool" if self.use_move_tool else "actions.py")
+            log.info("Gemini %s connected", MODEL)
             tasks = [asyncio.create_task(t) for t in (self.board_loop(), self.receive_loop(), self.ticker())]
             # Sprout speaks first, already knowing how the room is (the board sends a sensor frame at once).
             await asyncio.sleep(0.8)

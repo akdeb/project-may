@@ -18,16 +18,27 @@ constexpr int BITS = 14, HZ = 50, US_MIN = 500, US_MAX = 2500;
 struct Key { int16_t deg; uint16_t ms; }; // go to deg (offset from rest) over ms
 struct Anim { const char *name; const Key *keys; uint8_t n; };
 
+// Offsets from rest (degrees) and how long each step takes (ms). The robot's move set, on one servo.
 const Key WAVE[] = {{35, 250}, {-35, 350}, {35, 350}, {-35, 350}, {0, 250}};
-const Key PERK[] = {{45, 400}, {38, 150}, {45, 150}, {0, 900}};
-const Key DROOP[] = {{-45, 1200}, {-45, 1500}, {0, 900}};
-const Key DANCE[] = {{30, 200}, {-30, 200}, {30, 200}, {-30, 200}, {50, 250}, {-50, 300}, {0, 250}};
+const Key CHEER[] = {{60, 300}, {50, 120}, {60, 120}, {50, 120}, {60, 120}, {0, 500}};
+const Key DANCE[] = {{30, 200}, {-30, 200}, {30, 200}, {-30, 200}, {50, 250}, {-50, 300}, {30, 200}, {-30, 200}, {0, 250}};
+const Key SHRUG[] = {{25, 250}, {25, 400}, {0, 300}};
+const Key BOW[] = {{-55, 600}, {-55, 600}, {0, 600}};
+const Key PEEKABOO[] = {{-60, 300}, {-60, 900}, {60, 150}, {60, 500}, {0, 400}};
+const Key FACEPALM[] = {{-45, 250}, {-45, 900}, {0, 500}};
+const Key DRUMROLL[] = {{8, 50}, {-8, 50}, {8, 50}, {-8, 50}, {8, 50}, {-8, 50}, {8, 50}, {-8, 50}, {8, 50}, {-8, 50},
+                        {8, 50}, {-8, 50}, {60, 250}, {60, 500}, {0, 400}}; // ...ta-da!
+const Key SIXSEVEN[] = {{30, 220}, {-30, 220}, {30, 220}, {-30, 220}, {30, 220}, {-30, 220}, {0, 220}};
 const Key NOD[] = {{20, 200}, {0, 200}, {20, 200}, {0, 200}};
 const Key SHIVER[] = {{6, 60}, {-6, 60}, {6, 60}, {-6, 60}, {6, 60}, {-6, 60}, {6, 60}, {-6, 60}, {0, 80}};
+const Key DROOP[] = {{-45, 1200}, {-45, 1500}, {0, 900}};
+const Key PERK[] = {{45, 400}, {38, 150}, {45, 150}, {0, 900}};
 const Key REST[] = {{0, 400}};
 #define A(n, k) {n, k, uint8_t(sizeof k / sizeof *k)}
-const Anim ANIMS[] = {A("wave", WAVE), A("perk", PERK), A("droop", DROOP), A("dance", DANCE),
-                      A("nod", NOD), A("shiver", SHIVER), A("rest", REST)};
+const Anim ANIMS[] = {A("wave", WAVE), A("cheer", CHEER), A("dance", DANCE), A("shrug", SHRUG), A("bow", BOW),
+                      A("peekaboo", PEEKABOO), A("facepalm", FACEPALM), A("drumroll", DRUMROLL),
+                      A("sixseven", SIXSEVEN), A("nod", NOD), A("shiver", SHIVER), A("droop", DROOP),
+                      A("perk", PERK), A("stop", REST), A("rest", REST)};
 
 volatile int pending = -1; // index into ANIMS, set by play()
 float pos = SERVO_REST_DEG;

@@ -26,17 +26,22 @@ NUDGE_S = float(os.getenv("SPROUT_NUDGE_S", "40"))
 # Face names: keep in sync with firmware/src/sprout/SproutFace.cpp (parseFace).
 FACES = ["happy", "thirsty", "cold", "hot", "love", "shocked", "sleepy", "lonely"]
 
-# Leaf servo moves: keep in sync with firmware/src/sprout/SproutServo.cpp (ANIMS).
-# `asks`: words that must appear in what the person said before NeuDecide's pick is trusted (actions.py).
-ACTIONS: dict[str, dict[str, Any]] = {
-    "wave": {"description": "Wave your leaves hello or goodbye.", "asks": ["wave", "hello", "hi ", "bye"]},
-    "dance": {"description": "Do a little dance with your leaves.", "asks": ["dance", "dancing", "boogie", "groove"]},
-    "perk": {"description": "Perk your leaves up: happy, excited, proud, thank you.",
-             "asks": ["perk", "cheer", "happy", "yay"]},
-    "droop": {"description": "Droop your leaves: sad, sorry or tired.", "asks": ["droop", "sad", "tired", "sleepy"]},
-    "nod": {"description": "Nod your leaves: yes, agreeing.", "asks": ["nod", "yes"]},
-    "shiver": {"description": "Shiver your leaves: cold or scared.",
-               "asks": ["shiver", "cold", "chilly", "brr", "scared", "freezing"]},
+# Leaf servo moves (the robot's move set, on one servo). Keep in sync with firmware/src/sprout/SproutServo.cpp.
+ACTIONS: dict[str, str] = {
+    "wave": "Wave hello or goodbye.",
+    "cheer": "Cheer and celebrate: leaves up!",
+    "dance": "Do a little dance.",
+    "shrug": "Shrug: I don't know.",
+    "bow": "Take a bow, like at the end of a show.",
+    "peekaboo": "Play peekaboo: hide, then boo!",
+    "facepalm": "Facepalm: embarrassed or exasperated.",
+    "drumroll": "A drumroll, then ta-da: for a big announcement.",
+    "sixseven": "Do the six seven (6-7): bouncing up and down in turn.",
+    "nod": "Nod yes, agreeing.",
+    "shiver": "Shiver: cold or scared.",
+    "droop": "Droop: sad, sorry or tired.",
+    "perk": "Perk up: happy, proud, thank you.",
+    "stop": "Stop moving, stand still.",
 }
 
 OBJ = lambda props=None, req=None: {"type": "object", "properties": props or {}, "required": req or []}
@@ -60,8 +65,8 @@ TOOLS: list[dict[str, Any]] = [
      "parameters": OBJ({"expression": {"type": "string", "enum": FACES}}, ["expression"])},
 ]
 MOVE_TOOL = {
-    "name": "move_leaves",
-    "description": "Move your leaves with your little servo to show a feeling or answer a request.",
+    "name": "do_move",
+    "description": "Move your leaves with your servo. " + " ".join(f"{k}: {v}" for k, v in ACTIONS.items()),
     "parameters": OBJ({"move": {"type": "string", "enum": list(ACTIONS)}}, ["move"]),
 }
 END_SESSION_TOOL = {
@@ -82,8 +87,10 @@ as null, you can't feel your soil, so don't talk about it.) They look after you,
 - Under {COLD_C:.0f}C you are chilly and may gently suggest the heating, for both of you. Over {HOT_C:.0f}C you are
   too warm and may suggest a glass of water, for them too.
 - Call get_plant_status when someone asks how you are, and get_todays_activity when they ask about the day.
-- Your leaves really move: when someone asks you to wave, dance, nod, shiver or move (your "arms" are your leaves),
-  your body does it on its own while you talk. Never say you can't move. Play along: "Here's a little wave for you!"
+- You can move! Your leaves are your arms. Call do_move whenever someone asks you to move (wave, dance, cheer, bow,
+  peekaboo, drumroll, six seven...) and, now and then, when a feeling fits (hello -> wave, good news -> cheer,
+  "I don't know" -> shrug, a big reveal -> drumroll, cold -> shiver). Call it right as you start answering.
+  Never say you can't move.
 - Offer now and then to pass a message to the family ("Want me to tell your grandson hi?").
   Only call send_family_message after a clear yes.
 - Messages that start with [SENSOR] come from your sensors, not the person. React out loud, briefly, in character.
@@ -188,7 +195,7 @@ class Sprout:
             face = args.get("expression") if args.get("expression") in FACES else "happy"
             await self.send_device("FACE", {"face": face, "hold_ms": 6000})
             return json.dumps({"ok": True})
-        if name == "move_leaves":
+        if name == "do_move":
             move = args.get("move")
             if move not in ACTIONS:
                 return json.dumps({"error": f"unknown move {move}"})

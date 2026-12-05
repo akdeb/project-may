@@ -1,14 +1,14 @@
 """Sprout's server (FastAPI). Run locally:  uv run uvicorn main:app --port 8020   Deploy: Dockerfile (Railway).
 
     WS  /  and /ws/esp32   the board. Authorization: Bearer <device_key> (devices.device_key in Supabase)
-    GET /health            what's loaded (NeuDecide, OpenAI, Gemini model)
+    GET /health            ok + the Gemini model
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import os
-from contextlib import asynccontextmanager, suppress
+from contextlib import suppress
 
 from dotenv import load_dotenv
 
@@ -16,26 +16,19 @@ load_dotenv()  # before the app modules read their env
 
 from fastapi import FastAPI, WebSocket
 
-from app import actions, db
+from app import db
 from app.chat import MODEL, Chat
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("sprout")
 
 
-@asynccontextmanager
-async def lifespan(_: FastAPI):
-    # NeuDecide takes a few seconds to load: do it in the background, chats work meanwhile (OpenAI picks moves).
-    asyncio.get_running_loop().run_in_executor(None, actions.load_neudecide)
-    yield
-
-
-app = FastAPI(title="Sprout", lifespan=lifespan)
+app = FastAPI(title="Sprout")
 
 
 @app.get("/health")
 async def health():
-    return {"ok": True, "gemini_model": MODEL, **actions.status()}
+    return {"ok": True, "gemini_model": MODEL}
 
 
 async def device_socket(ws: WebSocket) -> None:

@@ -26,20 +26,15 @@ Read `README.md` for the pitch and architecture. This file covers how to work on
 | `web/` (Next.js) | Vercel (root directory `web/`) | |
 | `firmware/` | the plant (ESP32-S3, elato-voice-cam v1 board) | |
 
-Inside the server:
-
-- **Voice:** Gemini Live (`gemini-3.8-live`, API version `v1beta`).
-- **Intelligence:** OpenAI (`gpt-5.4-mini`). It picks leaf moves from the transcript and writes the daily family summary in `web/`.
-- **NeuDecide:** runs in-process. It turns audio into a leaf move in about 40 ms on the CPU; the gated weights are fetched with `HF_TOKEN`.
-
-There's no Deno or local model anywhere.
+Inside the server: **Gemini Live** (`gemini-3.8-live`, API version `v1beta`) is the voice *and* picks the leaf moves itself
+(its `do_move` tool). There's no Deno, NeuDecide or local model. OpenAI only writes the daily family summary in `web/`.
 
 ## Directory ownership
 
 | Dir | Owns | Verify before you say it works |
 |---|---|---|
 | `firmware/` | Sensors, mood/events, OLED face, leaf servo, voice chat lifecycle | `cd firmware && pio run -e sprout` builds. Hardware behaviour needs the serial log |
-| `server/` | Device auth, Gemini Live chats, Sprout persona + tools, leaf moves (NeuDecide + OpenAI) | `cd server && uv run python -c "import main"`, then `/health` |
+| `server/` | Device auth, Gemini Live chats, Sprout persona + tools (incl. `do_move`) | `cd server && uv run python -c "import main"`, then `/health` |
 | `supabase/` | Schema, RLS, `sprout_ingest` RPC, seed | `supabase db reset` applies cleanly (local) |
 | `web/` | Family pages, daily summary | `cd web && npx tsc --noEmit && npm run lint && npm run build` |
 | `docs/` | Wiring, demo script | |
@@ -63,8 +58,9 @@ The board has 8 MB OPI PSRAM, and it's enabled in the `sprout` env. It's needed 
 
 ## Contracts (change both sides together)
 
-**Leaf moves:** `wave dance perk droop nod shiver rest`. Defined in `firmware/src/sprout/SproutServo.cpp` (`ANIMS`) and
-`server/app/sprout.py` (`ACTIONS`, which also lists the transcript words NeuDecide's pick must match).
+**Leaf moves:** `wave cheer dance shrug bow peekaboo facepalm drumroll sixseven nod shiver droop perk stop` (the robot's set).
+Defined in `firmware/src/sprout/SproutServo.cpp` (`ANIMS`) and `server/app/sprout.py` (`ACTIONS`). Gemini calls `do_move`.
+The button always waves.
 
 **The OLED is always two expressive eyes** (like the robot; `SproutFace.cpp`), with no captions or text. They blink, follow the
 person (thermal), open wider while listening and bob while talking.
@@ -90,11 +86,6 @@ with a soil probe). The server writes `chat` and `family_message` `{message}`. T
   - `SESSION.END`
 - Audio: 16 kHz PCM16 up, Opus 24 kHz down.
 
-**How a leaf move is chosen** (`server/app/actions.py`): when Gemini starts answering, the last utterance goes to NeuDecide.
-NeuDecide's pick only counts if the transcript contains one of that move's `asks` words; it fires on plain chat otherwise.
-If it doesn't count, OpenAI picks from the transcript (about 3 s), or nothing. With both off, Gemini gets a `move_leaves` tool instead.
-Separately, the firmware moves on its own events: visit → wave, cold → shiver.
-
 **Database:** `supabase/migrations/`. Add a new migration file. Never edit one that has been applied: the cloud project already has them.
 
 ## Deploying the server
@@ -107,7 +98,7 @@ curl https://sprout-server-production-e797753c.up.railway.app/health
 ```
 
 Railway variables: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GEMINI_LIVE_MODEL`, `GEMINI_API_VERSION`,
-`OPENAI_API_KEY`, `OPENAI_ACTION_MODEL` and `HF_TOKEN`. Change them with `railway variable set K=V --service sprout-server`.
+and that's it (`OPENAI_API_KEY`/`HF_TOKEN` are left over and unused). Change them with `railway variable set K=V --service sprout-server`.
 
 ## Gotchas
 
