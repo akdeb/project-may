@@ -4,6 +4,10 @@ import { db, type Device, type Reading, type SproutEvent, type Summary } from ".
 export type Today = {
   device: Device;
   day: string; // YYYY-MM-DD in the plant's timezone
+  profile?: {preferred_name: string | null; photo_url: string | null; checkin_cutoff: string | null} | null;
+  family?:boolean;
+  readingFresh?: boolean;
+  firstMoment?: string | null;
   latest: Reading | null;
   events: SproutEvent[];
   counts: { watered: number; visits: number; chats: number; cold: number; messages: number };
@@ -13,9 +17,9 @@ export type Today = {
 const DEVICE_COLUMNS = "id, plant_name, owner_name, family_name, timezone, last_seen_at";
 
 // SPROUT_DEVICE_ID picks the plant; otherwise the first one (fine for a single-plant demo).
-export async function getDevice(): Promise<Device> {
+export async function getDevice(scopedId?:string): Promise<Device> {
   const q = db().from("devices").select(DEVICE_COLUMNS);
-  const id = process.env.SPROUT_DEVICE_ID;
+  const id = scopedId ?? process.env.SPROUT_DEVICE_ID;
   const { data, error } = id
     ? await q.eq("id", id).maybeSingle()
     : await q.order("created_at").limit(1).maybeSingle();
@@ -33,12 +37,12 @@ export function startOfDay(timezone: string, now = new Date()) {
   return { day, iso: new Date(midnightLocal + offsetMs).toISOString() };
 }
 
-export async function getToday(): Promise<Today> {
-  const device = await getDevice();
+export async function getToday(scopedId?:string): Promise<Today> {
+  const device = await getDevice(scopedId);
   const { day, iso } = startOfDay(device.timezone);
   const supabase = db();
 
-  const [latestRes, eventsRes, summaryRes] = await Promise.all([
+  const [latestRes, eventsRes, summaryRes, profileRes, firstRes] = await Promise.all([
     supabase
       .from("readings")
       .select("created_at, moisture, temp_c, humidity, distance_cm, presence, light")
@@ -60,14 +64,19 @@ export async function getToday(): Promise<Today> {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase.from("profiles").select("preferred_name,photo_url,checkin_cutoff").eq("device_id",device.id).maybeSingle(),
+    supabase.from("readings").select("created_at").eq("device_id",device.id).gte("created_at",iso).order("created_at").limit(1).maybeSingle(),
   ]);
-  if (eventsRes.error) throw eventsRes.error;
+  for (const result of [latestRes,eventsRes,summaryRes,profileRes,firstRes]) if(result.error) throw result.error;
 
   const events = (eventsRes.data ?? []) as SproutEvent[];
   const count = (k: string) => events.filter((e) => e.kind === k).length;
   return {
     device,
     day,
+    profile:profileRes.data,
+    readingFresh: !!latestRes.data && Date.now()-Date.parse(latestRes.data.created_at)<600000,
+    firstMoment:[firstRes.data?.created_at, ...events.filter(e=>e.kind==="visit").map(e=>e.created_at)].filter(Boolean).sort()[0] ?? null,
     latest: (latestRes.data as Reading) ?? null,
     events,
     counts: {

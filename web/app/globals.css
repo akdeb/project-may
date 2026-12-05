@@ -135,3 +135,16 @@ body {
 .spear-plant {position:relative;width:80%;height:92%;}.spear-plant i {position:absolute;height:61%;width:8%;bottom:32%;left:46%;background:linear-gradient(90deg,#334e3b,#71866a,#374e3a);clip-path:polygon(45% 0,62% 2%,100% 58%,93% 100%,12% 100%,0 55%);transform-origin:bottom;}
 .spear-plant b {position:absolute;bottom:6%;left:25%;width:50%;height:30%;border-radius:6% 6% 19% 19%;border-top:4px solid #d6ad80;background:repeating-linear-gradient(90deg,#8e603e 0 2px,#c1976e 3px 5px);}
 .gg details.gg-demo {margin:12px 0;border:1px solid #d5d9cb;padding:10px 14px;}.gg-demo[open] summary {margin-bottom:10px;}
+
+.postcard {max-width:660px;}.postcard .gg-bar {padding:16px 0 10px;}.postcard .gg-bar small,.post-source {color:#526858;font-size:.8rem;}
+.mascot-stage {background:#e9efda;border-radius:32px;display:grid;justify-items:center;position:relative;overflow:hidden;padding:5px 8px 12px;border:2px solid #c4d5ae;box-shadow:0 4px #c4d5ae;}
+.plant-halo {width:clamp(205px,59vw,275px);border-radius:50%;background:radial-gradient(ellipse at 50% 74%,#d3dfb9 0,transparent 60%);}
+.mascot-stage h1 {color:#284a39;font-size:1.55rem;margin:0;letter-spacing:-.04em;}
+.postcard .gg-nav button {min-height:60px;border-bottom:3px solid #0002;}
+.postcard .gg-content {margin:16px 0;}.postcard .gg-content h2 {display:flex;align-items:center;gap:8px;font-size:1.45rem;}
+.family-photo {width:34px;height:34px;background-size:cover;background-position:center;border-radius:50%;}
+.postcard-text,.moments li {padding:14px 16px;line-height:1.5;background:#fffdf5;border:1px solid #d8dece;border-radius:16px;}
+.moments {display:grid;gap:6px;margin-top:12px;}
+.post-source {margin-left:10px;}.postcard footer {font-size:.76rem;color:#566854;margin-top:22px;}
+
+.note-box form {padding:14px;border:1px solid #d5dcca;border-radius:18px;background:#fffdf7;}.note-box label {font-weight:750;}.note-box textarea {width:100%;margin-top:8px;}.note-box form>div {display:flex;justify-content:space-between;align-items:center;}.note-box .gg-primary {margin:0;}.note-box [role=status]:not(:empty){margin:8px 0;color:#36523c;}

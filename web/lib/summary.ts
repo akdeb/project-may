@@ -1,65 +1,57 @@
-// The one LLM call (OpenAI): turn today's events into a short, warm message for the family.
-//
-// Rule for every word here: Sprout reports what it saw ("hasn't seen her since this morning").
-// It never claims to detect falls, illness or emergencies.
-import OpenAI from "openai";
+import { getVercelOidcToken } from "@vercel/oidc";
 import type { Today } from "./day";
 
-const MODEL = process.env.SUMMARY_MODEL ?? "gpt-5.4-mini";
+const guidance = "You are Sprout writing a postcard to family abroad. Start with Sprout says: and write two short, warm sentences. Relate fresh temperature, humidity and soil measurements to a tentative plant-care suggestion. A single reading cannot show a trend. Never diagnose a plant or person or make claims about human health or safety. Interpret old readings only in the past tense and ask for a fresh one. Missing values mean unknown. Never invent conversation content or plant species. If there are few clues, invite a hello.";
 
-const SYSTEM = `You are Sprout, a talking houseplant who lives with an older person. Once a day you send their
-family a short update. Write 2 or 3 warm, plain sentences in the first person as Sprout, starting with "Sprout says:".
-Mention when you were watered, how many times you chatted or saw them, and the room temperature if notable.
-Pass on any message they asked you to send, word for word in spirit.
-Only report what the events show. Never mention or guess at health, falls, illness, mood problems or emergencies.
-If you have not seen them for a while, say plainly when you last saw them, without alarm.
-No emoji, no lists, no markdown.`;
-
-const time = (iso: string, tz: string) =>
-  new Date(iso).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
-
-function describe(t: Today): string {
-  const tz = t.device.timezone;
-  const lines = [...t.events].reverse().map((e) => {
-    const detail = e.detail && Object.keys(e.detail).length ? ` ${JSON.stringify(e.detail)}` : "";
-    return `${time(e.created_at, tz)} ${e.kind}${detail}`;
-  });
-  const r = t.latest;
-  return [
-    `Person: ${t.device.owner_name}. Family reader: ${t.device.family_name ?? "the family"}.`,
-    `Now: ${new Date().toLocaleString("en-GB", { timeZone: tz })}.`,
-    r ? `Latest sensors: soil ${r.moisture ?? "?"}%, room ${r.temp_c ?? "?"}C, humidity ${r.humidity ?? "?"}%.` : "",
-    `Today's events (oldest first):`,
-    lines.length ? lines.join("\n") : "(none yet)",
-  ].join("\n");
+async function callClaude(facts: string, key: string, gateway: boolean): Promise<string | undefined> {
+  const endpoint = gateway ? "https://ai-gateway.vercel.sh/v1/chat/completions" : "https://api.anthropic.com/v1/messages";
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (gateway) headers.Authorization = `Bearer ${key}`;
+  else {
+    headers["x-api-key"] = key;
+    headers["anthropic-version"] = "2023-06-01";
+  }
+  const user = {role: "user", content: facts};
+  const request = gateway
+    ? {model: "anthropic/claude-haiku-4.5", messages: [{role: "system", content: guidance}, user]}
+    : {model: process.env.ANTHROPIC_MODEL || "claude-haiku-4-5-20251001", system: guidance, messages: [user]};
+  try {
+    const response = await fetch(endpoint, {method:"POST", headers, cache:"no-store", signal:AbortSignal.timeout(14000),
+      body:JSON.stringify({...request, max_tokens:180})});
+    if (!response.ok) {
+      console.warn("Sprout postcard provider", gateway ? "gateway" : "direct", response.status);
+      return;
+    }
+    const data = await response.json();
+    const text = gateway ? data.choices?.[0]?.message?.content : data.content?.find((p:{type:string}) => p.type === "text")?.text;
+    return typeof text === "string" ? text.trim() : undefined;
+  } catch {
+    console.warn("Sprout postcard provider unavailable", gateway ? "gateway" : "direct");
+  }
 }
 
-// No API key? A plain template still gives the demo something to show.
-function template(t: Today): string {
-  const tz = t.device.timezone;
-  const name = t.device.owner_name;
-  const watered = t.events.find((e) => e.kind === "watered"); // events are newest first
-  const lastSeen = t.events.find((e) => e.kind === "visit" || e.kind === "chat" || e.kind === "watered");
-  const parts = [
-    watered ? `${name} watered me at ${time(watered.created_at, tz)}` : `I haven't been watered yet today`,
-    `we chatted ${t.counts.chats} time${t.counts.chats === 1 ? "" : "s"}`,
-  ];
-  const temp = t.latest?.temp_c != null ? `, and the room's ${Math.round(t.latest.temp_c)}°C` : "";
-  const seen = lastSeen ? ` I last saw ${name} at ${time(lastSeen.created_at, tz)}.` : "";
-  return `Sprout says: ${parts.join(", ")}${temp}.${seen}`;
-}
-
-export async function writeSummary(t: Today): Promise<string> {
-  if (!process.env.OPENAI_API_KEY) return template(t);
-
-  const client = new OpenAI();
-  const res = await client.chat.completions.create({
-    model: MODEL,
-    messages: [
-      { role: "system", content: SYSTEM },
-      { role: "user", content: describe(t) },
-    ],
-  });
-  const text = res.choices[0]?.message?.content?.trim();
-  return text || template(t);
+export async function writeSummary(day: Today) {
+  const r = day.latest;
+  const facts = JSON.stringify({temperatureC:r?.temp_c ?? null, humidityPct:r?.humidity ?? null,
+    soilMoisturePct:r?.moisture ?? null, freshReading:!!day.readingFresh, measuredAt:r?.created_at ?? null,
+    watered:day.counts.watered, chats:day.counts.chats});
+  const direct = process.env.ANTHROPIC_API_KEY;
+  if (direct && !direct.startsWith("vck_")) {
+    const message = await callClaude(facts, direct, false);
+    if (message) return {message, source:"Claude"};
+  }
+  let gateway = process.env.AI_GATEWAY_API_KEY || (direct?.startsWith("vck_") ? direct : undefined);
+  if (!gateway && process.env.VERCEL) {
+    try { gateway = await getVercelOidcToken(); } catch { /* A deployment can have OIDC disabled. */ }
+  }
+  if (gateway) {
+    const message = await callClaude(facts, gateway, true);
+    if (message) return {message, source:"Claude"};
+  }
+  let message = "Sprout says: I’d love a little hello from home. I don’t have enough fresh clues to say how my plant is doing.";
+  if (r && !day.readingFresh) message = "Sprout says: My last room reading is a little old. A fresh reading would help me tell you how the windowsill feels now.";
+  else if (r?.temp_c != null && r.temp_c < 16) message = "Sprout says: It feels chilly by my pot. A spot away from a draught might be worth a look.";
+  else if (r?.moisture != null && r.moisture < 30) message = "Sprout says: My soil reading looks low. A gentle touch of the soil could help you decide if I need a drink.";
+  else if (day.counts.chats) message = "Sprout says: We chatted today. A note from home would give us something lovely to share next time.";
+  return {message, source:"Sprout’s template"};
 }

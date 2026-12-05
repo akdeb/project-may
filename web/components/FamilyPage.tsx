@@ -1,154 +1,84 @@
 "use client";
-// The family page: today's message from Sprout, a few glanceable tiles, and the day's timeline.
-// Polls /api/today every 10 s so the demo updates live when someone waters the plant.
-import { useCallback, useEffect, useRef, useState } from "react";
-import MoodActivity from "./MoodActivity";
+import { useCallback, useEffect, useState } from "react";
 import type { Today } from "@/lib/day";
+import { startDay, move, type Gesture } from "@/lib/demo-window";
+import { demoPostcard } from "@/lib/demo-postcard";
+import SproutScene from "./SproutScene";
+import Notes from "./Notes";
+import DeviceNudges from "./DeviceNudges";
+import MoodActivity from "./MoodActivity";
 
-const POLL_MS = 10_000;
-
-const EVENT_LABEL: Record<string, (d: Record<string, unknown>) => string> = {
-  watered: (d) => `Watered me${d.from != null && d.to != null ? ` (soil ${d.from}% → ${d.to}%)` : ""}`,
-  overwatered: () => "Gave me a big drink, maybe too big",
-  thirsty: () => "I started getting thirsty",
-  visit: () => "Came to say hello",
-  chat: () => "We had a chat",
-  cold: (d) => `The room got chilly${d.temp_c != null ? ` (${d.temp_c}°C)` : ""}`,
-  hot: (d) => `The room got warm${d.temp_c != null ? ` (${d.temp_c}°C)` : ""}`,
-  quiet: (d) => `Haven't seen anyone for a while${d.hours != null ? ` (${d.hours} h)` : ""}`,
-  family_message: (d) => `Message for you: “${String(d.message ?? "")}”`,
-  boot: () => "I woke up (power on)",
-};
-
-const EVENT_ICON: Record<string, string> = {
-  watered: "💧", overwatered: "🌊", thirsty: "🥀", visit: "👋", chat: "💬",
-  cold: "🧣", hot: "☀️", quiet: "🕰️", family_message: "💌", boot: "🌱",
-};
-
-function ago(iso: string | null | undefined, now: number) {
-  if (!iso) return "never";
-  const m = Math.round((now - new Date(iso).getTime()) / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
-}
-
-export default function FamilyPage() {
-  const [data, setData] = useState<Today | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [writing, setWriting] = useState(false);
-  const [now, setNow] = useState(0); // set on each fetch, so render stays pure
-
-  const [mode, setMode] = useState<"Activity" | "Messages" | "Stats">("Activity");
-  const [bounce, setBounce] = useState(0);
-  const previousWatering = useRef<string | undefined>(undefined);
-
-  const load = useCallback(async () => {
+const tabs=["Messages","GoGo mood","Her day","Nudges"] as const;
+const glyphs=["✉","✿","☀","♡"];
+export default function FamilyPage({demo=false,startOnNudges=false}: {demo?:boolean;startOnNudges?:boolean}) {
+  const [tab,select]=useState<typeof tabs[number]>(startOnNudges?"Nudges":"Messages");
+  const [day,setDay]=useState<Today|null>(null);
+  const [sample,setSample]=useState(startDay);
+  const [problem,setProblem]=useState("");
+  const [reading,setReading]=useState(false);
+  const [insight,setInsight]=useState("");
+  const [provider,setProvider]=useState("");
+  const openNudges=useCallback(()=>select("Nudges"),[]);
+  const load=useCallback(async(signal?:AbortSignal)=>{
     try {
-      const res = await fetch("/api/today", { cache: "no-store" });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? res.statusText);
-      const today: Today = json;
-      const watered = today.events.find(event => event.kind === "watered");
-      const last = watered ? String(watered.id) : "";
-      if (last && previousWatering.current !== undefined && last !== previousWatering.current) {
-        setBounce(count => count + 1);
-      }
-      previousWatering.current = last;
-      setData(today);
-      setNow(Date.now());
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, []);
-
-  useEffect(() => {
-    const first = setTimeout(load, 0);
-    const t = setInterval(load, POLL_MS);
-    return () => {
-      clearTimeout(first);
-      clearInterval(t);
-    };
-  }, [load]);
-
-  async function askSprout() {
-    setWriting(true);
+      const res=await fetch("/api/today",{cache:"no-store",signal});
+      if(!res.ok)throw Error();
+      const current=await res.json();
+      if(!signal?.aborted){setDay(current);setProblem("");}
+    } catch {if(!signal?.aborted)setProblem("Sprout couldn’t fetch an update.");}
+  },[]);
+  useEffect(()=>{
+    if(demo)return;
+    const controller=new AbortController();
+    const poll=()=>void load(controller.signal);
+    poll(); const interval=setInterval(poll,10000);
+    return ()=>{controller.abort();clearInterval(interval);};
+  },[load,demo]);
+  const data=demo?demoPostcard(sample):day;
+  const name=data?.profile?.preferred_name || data?.device.owner_name || "Gran";
+  const photo=data?.profile?.photo_url;
+  const recent=data?.latest;
+  const fresh=!!recent && (demo || !!data?.readingFresh);
+  const dry=fresh && recent?.moisture!=null && recent.moisture<30;
+  const cold=fresh && recent?.temp_c!=null && recent.temp_c<16;
+  const events=data?.events ?? [];
+  const messageEvents=events.filter(e=>e.kind==="family_message" && typeof e.detail?.message==="string");
+  const latestKind=events[0]?.kind;
+  const goodMorning=data?.firstMoment && Number(new Intl.DateTimeFormat("en-GB",{hour:"2-digit",hourCycle:"h23",timeZone:data.device.timezone}).format(new Date(data.firstMoment)))<12;
+  const clockTime=data ? new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:data.device.timezone}).format(new Date()) : "";
+  const quiet=latestKind==="quiet" || (fresh && !data?.firstMoment && clockTime>=(data?.profile?.checkin_cutoff ?? "10:00").slice(0,5));
+  const moments=[goodMorning?"A morning hello from the windowsill.":"",data?.counts.chats?`Sprout and ${name} chatted today.`:"",data?.counts.watered?"Sprout got a drink today.":""].filter(Boolean);
+  async function ask(){
+    setReading(true);
     try {
-      const res = await fetch("/api/summary", { method: "POST" });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? res.statusText);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setWriting(false);
-    }
+      if(demo){setInsight(cold?"The sample room feels chilly. A spot away from a draught might suit me.":dry?"My pot looks a little dry in this sample. Feel the soil before adding water.":"My windowsill feels cosy today.");setProvider("Demo");return;}
+      const res=await fetch("/api/summary",{method:"POST"});
+      if(!res.ok)throw Error();
+      const result=await res.json();setInsight(result.message);setProvider(result.source);
+    }catch{setInsight("Sprout couldn’t write a postcard just now. Please try again.");setProvider("");}
+    finally{setReading(false);}
   }
-
-  const { device, latest, events = [], summary, counts } = data ?? {};
-  const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: device?.timezone, hour: "2-digit", minute: "2-digit" });
-  const online = device?.last_seen_at && now - new Date(device.last_seen_at).getTime() < 5 * 60_000;
-  const messages = events.filter(event => event.kind === "family_message");
-  const visibleEvents = mode === "Messages" ? messages : events;
-  const thirsty = latest?.moisture != null && latest.moisture < 30;
-
-  return (
-    <main className="mx-auto w-full max-w-4xl px-5 pt-6 pb-16 text-[#263e35]">
-      <header className="mb-5 flex items-center justify-between border-b border-[#d6d9c8] pb-4">
-        <span className="text-3xl font-black tracking-tighter">GoGo Granny<span className="text-[#c96c46]">.</span></span>
-        <span className="text-sm font-semibold">{online ? "● Plant online" : device ? `Last seen: ${ago(device.last_seen_at, now)}` : "Family windowsill"}</span>
-      </header>
-      <div hidden={mode!=="Activity"}><MoodActivity dry={thirsty} cold={latest?.temp_c != null && latest.temp_c<16} eventId={bounce}>
-          <p className="max-w-lg leading-relaxed">{summary?.message ?? (data ? "Ask Sprout how the day is going." : error ? "Waiting for the plant’s connection." : "Checking on Sprout…")}</p>
-          {data && <button className="may-ask" onClick={askSprout} disabled={writing}>{writing ? "Asking…" : summary ? "Refresh update" : "Ask Sprout"}</button>}
-          {summary && <small className="mt-2 block">Updated {ago(summary.created_at, now)}</small>}
-      </MoodActivity></div>
-      {error && <div role="status" className="my-4 rounded-xl bg-[#ffe4d5] p-4">Couldn’t update Sprout. <button className="font-bold underline" onClick={load}>Try again</button></div>}
-      <nav aria-label="Family dashboard modes" className="my-6 grid grid-cols-3 gap-2">
-        {(["Activity", "Messages", "Stats"] as const).map(name => <button key={name} aria-pressed={mode === name} onClick={() => setMode(name)} className="may-mode" data-mode={name}>{name === "Activity" ? "GoGo mood" : name}{name === "Messages" && messages.length > 0 ? ` (${messages.length})` : ""}</button>)}
-      </nav>
-      <h2 className="mb-3 text-2xl font-bold tracking-tight">{mode === "Activity" ? "Today on the windowsill" : mode === "Messages" ? "Messages for the family" : "Today’s stats"}</h2>
-      {!data ? <p>Readings and updates will appear when the plant connects.</p> : mode === "Stats" && counts ? (
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <Tile label="Watered" value={String(counts.watered)} hint="today" />
-        <Tile label="Visits" value={String(counts.visits)} hint="today" />
-        <Tile label="Presence" value={latest?.presence == null ? "–" : latest.presence ? "Nearby" : "None recorded"} hint="At last reading · motion or proximity" />
-        <Tile label="Distance" value={latest?.distance_cm == null ? "–" : `${Math.round(latest.distance_cm)} cm`} hint="Ultrasonic reading" />
-        <Tile label="Chats" value={String(counts.chats)} hint="today" />
-        <Tile
-          label="Room"
-          value={latest?.temp_c != null ? `${Math.round(latest.temp_c)}°C` : "–"}
-          hint={latest?.humidity != null ? `${Math.round(latest.humidity)}% humid` : ""}
-        />
-        <Tile
-          label="Soil"
-          value={latest?.moisture != null ? `${Math.round(latest.moisture)}%` : "–"}
-          hint={latest?.moisture != null ? (latest.moisture < 30 ? "thirsty" : latest.moisture > 75 ? "soaked" : "happy") : ""}
-        />
-      </section>
-
-      ) : visibleEvents.length ? (
-        <ol className="grid gap-2">
-          {visibleEvents.map(event => <li key={event.id} className="flex items-start gap-3 rounded-2xl border border-[#dadccf] bg-[#fffef8] p-4">
-            <span aria-hidden>{EVENT_ICON[event.kind] ?? "•"}</span>
-            <span className="min-w-0 flex-1 wrap-break-word">{(EVENT_LABEL[event.kind] ?? (() => event.kind))(event.detail ?? {})}</span>
-            <time className="text-sm tabular-nums">{time(event.created_at)}</time>
-          </li>)}
-        </ol>
-      ) : <p>{mode === "Messages" ? "No family messages yet today." : "Nothing on the timeline yet today."}</p>}
-      <footer className="mt-8 text-sm text-stone-600">Sprout shares what it notices around the plant. It is not a medical or emergency device.</footer>
-    </main>
-  );
-}
-
-function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-2xl bg-white p-4 ring-1 ring-stone-100">
-      <p className="text-sm text-stone-500">{label}</p>
-      <p className="text-2xl font-semibold tabular-nums text-stone-900">{value}</p>
-      {hint ? <p className="text-xs text-stone-400">{hint}</p> : null}
-    </div>
-  );
+  return <main className="gg postcard">
+    <header className="gg-bar"><div className="gg-brand"><span aria-hidden>✿</span> GoGo Granny</div><small>{demo?"Demo day":"Family windowsill"}</small></header>
+    <section className="mascot-stage" aria-label="Sprout on the windowsill">
+      <div className="plant-halo"><SproutScene dry={dry} cold={cold} eventId={events[0]?.id ?? 0} routine={null} phase={null}/></div>
+      <h1>{data?.device.plant_name || "Sprout"}</h1>
+    </section>
+    <nav className="gg-nav" aria-label="Family page">{tabs.map((t,i)=><button key={t} data-slot={i} aria-pressed={tab===t} onClick={()=>select(t)}><span aria-hidden>{glyphs[i]}</span>{t}</button>)}</nav>
+    {problem && !demo && <p role="status">{problem} <button onClick={()=>load()}>Try again</button></p>}
+    {tab==="Messages" && <section className="gg-content"><h2>{photo?.startsWith("https://") && <span className="family-photo" style={{backgroundImage:`url(${JSON.stringify(photo)})`}}/>}Messages</h2>
+      {(demo||data?.family) ? <Notes name={name} demo={demo}/> : data && <p>Open your private family link to send a note.</p>}
+      {messageEvents.map(e=><blockquote key={e.id}><p>“{String(e.detail.message)}”</p><cite>{name} sent this through Sprout</cite></blockquote>)}
+      {!messageEvents.length && (demo || data?.family || !data) && <p>{data?"No new hellos yet.":"Opening the windowsill…"}</p>}</section>}
+    {tab==="Her day" && <section className="gg-content"><h2>Her day</h2>
+      <p className="postcard-text">{insight || data?.summary?.message || (moments[0] ?? "Sprout has a place for today’s little moments.")}</p>
+      <button className="gg-primary" onClick={ask} disabled={reading||!data}>{reading?"Writing…":"Ask Sprout"}</button>
+      {provider && <small className="post-source">{provider}</small>}
+      {moments.length>0 && <ul className="moments">{moments.map(m=><li key={m}>{m}</li>)}</ul>}</section>}
+    {tab==="GoGo mood" && <MoodActivity dry={dry} cold={cold} eventId={events[0]?.id ?? 0}><p>{cold?"A chilly windowsill today.":"Share a moment with Sprout."}</p></MoodActivity>}
+    {tab==="Nudges" && <section className="gg-content"><h2>Nudges</h2><p className="postcard-text">{!data?"Waiting for a little news from Sprout.":!data.family&&!demo?"Send a little hello through your family link.":quiet?`It’s been quiet on the windowsill. Maybe give ${name} a call?`:cold?`It felt chilly by the window. A good reason to call and say hello to ${name}.`:`A little hello could make ${name}’s day.`}</p></section>}
+    {(demo||data?.family) && <DeviceNudges event={events[0]} demo={demo} visible={tab==="Nudges"} open={openNudges}/>}
+    {demo && <details className="gg-demo"><summary>Try a demo moment</summary><div className="gg-actions">{(["Walk up","Water plant","Cool room","Warm room","Daily chat","Send hello"] as Gesture[]).map(g=><button key={g} onClick={()=>{setSample(d=>move(d,g));setInsight("");if(g==="Send hello")select("Messages");}}>{g}</button>)}</div></details>}
+    <footer>Sprout is a companion. It cannot detect falls, illness or emergencies.</footer>
+  </main>;
 }
